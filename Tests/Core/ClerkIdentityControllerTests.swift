@@ -574,7 +574,9 @@ struct ClerkIdentityControllerTests {
     try coordinator.handle(.applicationDidEnterForeground, from: clerk)
     let relaunched = makeLegacyClerk(keychain: storage)
     relaunched.cacheManager?.loadCachedIdentity()
-    #expect(relaunched.client?.id != "first-client")
+    let restoredToken = relaunched.identityController.currentDeviceToken
+    #expect((restoredToken == "first" && relaunched.client?.id == "first-client") ||
+      (restoredToken == "second" && relaunched.client?.id == "second-client"))
     storage.resumeWrite()
     try await rotation
     await clerk.identityController.waitForPendingLocalOperations()
@@ -583,6 +585,72 @@ struct ClerkIdentityControllerTests {
       (payload.deviceToken == "first" && payload.client?.id == "first-client")
         || (payload.deviceToken == "second" && payload.client?.id == "second-client")
     })
+  }
+
+  @Test
+  func interruptedLegacyRotationPreservesTheCompletePreviousIdentityOnRelaunch() async throws {
+    for failingKey in [ClerkKeychainKey.clerkDeviceToken, .cachedClientServerDate, .cachedClient, .legacyIdentity] {
+      let storage = ObservedLegacyKeychain()
+      let clerk = makeLegacyClerk(keychain: storage)
+      let originalDate = Date(timeIntervalSince1970: 100)
+      try await applyLegacyResponse(.client(makeClient(id: "first-client")), token: .set("first"),
+                                    to: clerk, date: originalDate, sequence: 1)
+      storage.failNextMutation(of: failingKey)
+      await #expect(throws: ObservedLegacyKeychain.Failure.self) {
+        try await applyLegacyResponse(.client(makeClient(id: "second-client")), token: .set("second"),
+                                      to: clerk, date: Date(timeIntervalSince1970: 200), sequence: 2)
+      }
+      let relaunched = makeLegacyClerk(keychain: storage)
+      relaunched.cacheManager?.loadCachedIdentity()
+      #expect(relaunched.client?.id == "first-client")
+      #expect(relaunched.identityController.currentDeviceToken == "first")
+      #expect(relaunched.lastClientServerFetchDate == originalDate)
+      #expect(clerk.client?.id == "first-client")
+      let replacementDate = Date(timeIntervalSince1970: 200)
+      try await applyLegacyResponse(.client(makeClient(id: "second-client")), token: .set("second"),
+                                    to: clerk, date: replacementDate, sequence: 3)
+      let replacement = makeLegacyClerk(keychain: storage)
+      replacement.cacheManager?.loadCachedIdentity()
+      #expect(replacement.client?.id == "second-client")
+      #expect(replacement.identityController.currentDeviceToken == "second")
+      #expect(replacement.lastClientServerFetchDate == replacementDate)
+    }
+  }
+
+  @Test
+  func corruptCommittedIdentityCannotHydrateACompatibilityClient() async throws {
+    let storage = ObservedLegacyKeychain()
+    let clerk = makeLegacyClerk(keychain: storage)
+    try await applyLegacyResponse(.client(makeClient(id: "stored")), token: .set("token"),
+                                  to: clerk, date: Date(timeIntervalSince1970: 100), sequence: 1)
+    try storage.set(Data("{}".utf8), forKey: ClerkKeychainKey.legacyIdentity.rawValue)
+    let relaunched = makeLegacyClerk(keychain: storage)
+    relaunched.cacheManager?.loadCachedIdentity()
+    #expect(relaunched.client == nil)
+    #expect(relaunched.identityController.currentDeviceToken == nil)
+  }
+
+  @Test
+  func failedSignOutCannotExposePartiallyRestoredCompatibilityItemsOnRelaunch() async throws {
+    let storage = ObservedLegacyKeychain()
+    let clerk = makeLegacyClerk(keychain: storage)
+    let date = Date(timeIntervalSince1970: 100)
+    try await applyLegacyResponse(.client(makeClient(id: "existing")), token: .set("token"), to: clerk, date: date, sequence: 1)
+    storage.failNextMutations(of: [.legacyIdentity, .clerkDeviceToken])
+    await #expect(throws: ObservedLegacyKeychain.Failure.self) {
+      try await applyLegacyResponse(.explicitClear, token: .clear, to: clerk, date: Date(timeIntervalSince1970: 200), sequence: 2)
+    }
+    let relaunched = makeLegacyClerk(keychain: storage)
+    relaunched.cacheManager?.loadCachedIdentity()
+    #expect(relaunched.identityController.currentDeviceToken == "token")
+    #expect(relaunched.client?.id == "existing")
+    #expect(relaunched.lastClientServerFetchDate == date)
+    try await applyLegacyResponse(.explicitClear, token: .clear, to: relaunched, date: Date(timeIntervalSince1970: 200), sequence: 3)
+    let signedOut = makeLegacyClerk(keychain: storage)
+    signedOut.cacheManager?.loadCachedIdentity()
+    #expect(signedOut.identityController.currentDeviceToken == nil)
+    #expect(signedOut.client == nil)
+    #expect(signedOut.lastClientServerFetchDate == Date(timeIntervalSince1970: 200))
   }
 
   @Test
@@ -844,7 +912,7 @@ private final class RecordingWatchTransport: WatchConnectivitySyncing {
 }
 
 private final class ObservedLegacyKeychain: KeychainStorage, @unchecked Sendable {
-  enum Failure: Error { case clientDeletion }
+  enum Failure: Error { case clientDeletion, write }
 
   struct Mutation: Equatable {
     let key: String
@@ -859,6 +927,7 @@ private final class ObservedLegacyKeychain: KeychainStorage, @unchecked Sendable
   private var recordedMutations: [Mutation] = []
   private var finishedDelayedWrite = false
   private var rejectsClientDeletion = false
+  private var failingMutationKeys: [String] = []
   private let delayedWriteContinuation: AsyncStream<Void>.Continuation
   let firstDelayedWrite: AsyncStream<Void>
 
@@ -877,6 +946,7 @@ private final class ObservedLegacyKeychain: KeychainStorage, @unchecked Sendable
   }
 
   func set(_ data: Data, forKey key: String) throws {
+    try failMutationIfRequested(key)
     let shouldDelay = lock.withLock {
       let shouldDelay = delayFirstTokenWrite && key == ClerkKeychainKey.clerkDeviceToken.rawValue
         && !recordedMutations.contains { $0.key == key }
@@ -907,11 +977,29 @@ private final class ObservedLegacyKeychain: KeychainStorage, @unchecked Sendable
     lock.withLock { rejectsClientDeletion = true }
   }
 
+  func failNextMutation(of key: ClerkKeychainKey) {
+    failNextMutations(of: [key])
+  }
+
+  func failNextMutations(of keys: [ClerkKeychainKey]) {
+    lock.withLock { failingMutationKeys = keys.map(\.rawValue) }
+  }
+
+  private func failMutationIfRequested(_ key: String) throws {
+    try lock.withLock {
+      if key == failingMutationKeys.first {
+        failingMutationKeys.removeFirst()
+        throw Failure.write
+      }
+    }
+  }
+
   func data(forKey key: String) throws -> Data? {
     try storage.data(forKey: key)
   }
 
   func deleteItem(forKey key: String) throws {
+    try failMutationIfRequested(key)
     if key == ClerkKeychainKey.cachedClient.rawValue, lock.withLock({ rejectsClientDeletion }) {
       throw Failure.clientDeletion
     }

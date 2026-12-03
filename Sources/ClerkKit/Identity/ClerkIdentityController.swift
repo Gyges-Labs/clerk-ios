@@ -71,7 +71,7 @@ final class ClerkIdentityController {
   var localDeviceToken: String?
   var localOperationRevision: UInt64 = 0
   var invalidatedThroughRevision: UInt64 = 0
-  private let legacyIdentityStorage = LegacyIdentityStorage()
+  private let legacyIdentityStorage = LegacyIdentityStorage.shared
   private var localOperationTail: Task<Void, Never>?
 
   private(set) var clientResponseGeneration: ClientResponseGeneration = .initial
@@ -82,6 +82,7 @@ final class ClerkIdentityController {
   }
 
   private(set) var isApplyingIdentityTransition = false
+  private(set) var isInstallingPersistedClient = false
   private(set) var isClientProvisional = false
 
   init(clerk: Clerk) {
@@ -107,9 +108,7 @@ final class ClerkIdentityController {
       deviceToken = localDeviceToken
     case .legacy:
       do {
-        deviceToken = try clerk.dependencies.identityKeychain.string(
-          forKey: ClerkKeychainKey.clerkDeviceToken.rawValue
-        )
+        deviceToken = try LegacyIdentityItems.token(in: clerk.dependencies.identityKeychain)
       } catch {
         ClerkLogger.logError(error, message: "Failed to read device token from keychain")
         return nil
@@ -134,7 +133,7 @@ final class ClerkIdentityController {
     await clerk.cacheManager?.waitForPendingPersistence()
     guard revision > invalidatedThroughRevision else { throw CancellationError() }
     return try await legacyIdentityStorage.persist(
-      identity, updateClient: updateClient && clerk.cacheManager != nil, in: clerk.dependencies.identityKeychain
+      identity, updateClient: updateClient, in: clerk.dependencies.identityKeychain
     )
   }
 
@@ -444,6 +443,9 @@ extension ClerkIdentityController {
 
   func hydrateLegacyClientIfNeeded(_ client: Client?, serverDate: Date?) {
     guard let clerk, clerk.client == nil else { return }
+    let previous = isInstallingPersistedClient
+    isInstallingPersistedClient = true
+    defer { isInstallingPersistedClient = previous }
     if let serverDate {
       lastServerDate = serverDate
     }
@@ -468,12 +470,7 @@ extension ClerkIdentityController {
     if let localIdentityIO = clerk.dependencies.atomicIdentityIO {
       return try? await localIdentityIO.loadRecord()?.acceptedIdentity?.client?.id
     }
-    guard let clientData = try? clerk.dependencies.identityKeychain.data(
-      forKey: ClerkKeychainKey.cachedClient.rawValue
-    ) else {
-      return nil
-    }
-    return try? JSONDecoder.clerkDecoder.decode(Client.self, from: clientData).id
+    return try? LegacyIdentityItems.load(from: clerk.dependencies.identityKeychain).decodedClient?.id
   }
 
   @discardableResult
@@ -521,36 +518,6 @@ extension ClerkIdentityController {
   func fenceClientResponses() {
     clientResponseGeneration = clientResponseGeneration.next()
     responseOrderingGate.resetSequence()
-  }
-
-  func clearCachedClientStateAfterDeviceTokenChange() {
-    guard let clerk else { return }
-    fenceClientResponses()
-    lastServerDate = nil
-    setClient(nil, on: clerk)
-
-    if let localIdentityIO = clerk.dependencies.atomicIdentityIO {
-      let task = enqueueLocalOperation { operationRevision in
-        _ = try await localIdentityIO.delete(operationRevision: operationRevision)
-      }
-      Task { @MainActor in
-        do {
-          try await task.value
-        } catch {
-          ClerkLogger.logError(error, message: "Failed to clear cached Clerk identity after device token update")
-        }
-      }
-      localDeviceToken = nil
-      return
-    }
-
-    for key in [ClerkKeychainKey.cachedClient, .cachedClientServerDate] {
-      do {
-        try clerk.dependencies.identityKeychain.deleteItem(forKey: key.rawValue)
-      } catch {
-        ClerkLogger.logError(error, message: "Failed to clear cached Clerk data after device token update")
-      }
-    }
   }
 }
 
@@ -738,16 +705,11 @@ extension ClerkIdentityController {
     let state = try keychain.string(
       forKey: ClerkKeychainKey.sharedSessionSyncAuthState.rawValue
     )
-    let serverDate = try keychain.string(
-      forKey: ClerkKeychainKey.cachedClientServerDate.rawValue
-    ).flatMap(TimeInterval.init).map(Date.init(timeIntervalSince1970:))
-    let client = try keychain.data(forKey: ClerkKeychainKey.cachedClient.rawValue).map {
-      try JSONDecoder.clerkDecoder.decode(Client.self, from: $0)
-    }
-    return PersistedClientSnapshot(
+    let items = try LegacyIdentityItems.load(from: keychain)
+    return try PersistedClientSnapshot(
       state: state,
-      client: client,
-      serverDate: serverDate
+      client: items.decodedClient,
+      serverDate: items.decodedDate
     )
   }
 
@@ -826,6 +788,9 @@ extension ClerkIdentityController {
     if fenceAllClientResponses || (fenceTokenChange && currentDeviceToken != identity.deviceToken) {
       fenceClientResponses()
     }
+    let previous = isInstallingPersistedClient
+    isInstallingPersistedClient = true
+    defer { isInstallingPersistedClient = previous }
     withApplyingIdentityTransition {
       if identity.state == .cleared, identity.serverDate == nil {
         lastServerDate = identity.serverDate
@@ -1082,9 +1047,13 @@ extension ClerkIdentityController {
     clerk: Clerk,
     revision: UInt64
   ) async throws -> Bool {
-    let keychain = clerk.dependencies.identityKeychain
-    let storedToken = try await legacyIdentityStorage.tokenData(in: keychain)
-    let previousToken = storedToken.flatMap { String(data: $0, encoding: .utf8) }.nilIfEmpty
+    let previousToken: String?
+    if context.rotatedDeviceTokenWithoutClient != nil {
+      let storedToken = try await legacyIdentityStorage.tokenData(in: clerk.dependencies.identityKeychain)
+      previousToken = storedToken.flatMap { String(data: $0, encoding: .utf8) }.nilIfEmpty
+    } else {
+      previousToken = nil
+    }
     guard revision > invalidatedThroughRevision, let identity = try context.resolvedIdentityPayload(
       currentDeviceToken: previousToken,
       currentClient: clerk.authoritativeClient,

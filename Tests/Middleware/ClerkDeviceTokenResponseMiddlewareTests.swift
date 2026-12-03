@@ -101,8 +101,10 @@ struct ClerkDeviceTokenResponseMiddlewareTests {
     var request = URLRequest(url: url)
     request.setClerkClientResponseGeneration(clerk.clientResponseGeneration)
     request.setClerkRequestSequence(1)
+    request.setClerkRequestDeviceToken("current-token")
 
-    clerk.identityController.clearCachedClientStateAfterDeviceTokenChange()
+    _ = try await clerk.identityController.updateDeviceToken(to: "intermediate-token")
+    _ = try await clerk.identityController.updateDeviceToken(to: "current-token")
     try await middleware.validate(response, data: Data("{}".utf8), for: request)
 
     #expect(try keychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue) == "current-token")

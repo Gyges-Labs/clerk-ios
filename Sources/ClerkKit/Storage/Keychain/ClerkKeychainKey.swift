@@ -68,4 +68,7 @@ enum ClerkKeychainKey: String, CaseIterable {
 
   /// Key for biometric credential metadata.
   case biometricCredentials = "trustedDeviceCredentials"
+
+  /// The last complete legacy identity, including the original bytes of each compatibility item.
+  case legacyIdentity = "clerkLegacyIdentityV1"
 }

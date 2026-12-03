@@ -110,6 +110,7 @@ extension Clerk {
     .sharedSessionSyncEnvironmentVersion,
     .sharedSessionSyncDeviceTokenState,
     .sharedSessionSyncDeviceTokenVersion,
+    .legacyIdentity,
   ]
 
   /// Clears Clerk authentication and private cached data from Keychain.

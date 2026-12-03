@@ -160,6 +160,13 @@ struct ClientSyncResponseContext {
     self.authFlowRegistrationId = authFlowRegistrationId
   }
 
+  var rotatedDeviceTokenWithoutClient: String? {
+    guard case .absent = update, !isCanonicalClientRequest, case let .set(token) = deviceTokenUpdate else {
+      return nil
+    }
+    return token
+  }
+
   func resolvedIdentityPayload(
     currentDeviceToken: String?,
     currentClient: Client?,
@@ -188,8 +195,7 @@ struct ClientSyncResponseContext {
         serverDate: serverDate
       )
     case .absent:
-      guard !isCanonicalClientRequest,
-            case .set(let token) = deviceTokenUpdate,
+      guard let token = rotatedDeviceTokenWithoutClient,
             requestDeviceToken == currentDeviceToken
       else {
         return nil

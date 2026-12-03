@@ -68,9 +68,11 @@ public final class Clerk {
       }
 
       if let client {
-        cacheManager?.saveClient(client, serverFetchDate: lastClientServerFetchDate)
+        if !identityController.isInstallingPersistedClient {
+          cacheManager?.saveClient(client, serverFetchDate: lastClientServerFetchDate)
+        }
         dependencies.sessionStatusLogger.logPendingSessionStatusIfNeeded(previousClient: oldValue, currentClient: client)
-      } else {
+      } else if !identityController.isInstallingPersistedClient {
         cacheManager?.deleteClient(serverFetchDate: lastClientServerFetchDate)
       }
 

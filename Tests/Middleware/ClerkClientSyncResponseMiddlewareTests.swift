@@ -362,7 +362,7 @@ struct ClerkClientSyncResponseMiddlewareTests {
     var request = URLRequest(url: url)
     request.setClerkClientResponseGeneration(clerk.clientResponseGeneration)
 
-    clerk.identityController.clearCachedClientStateAfterDeviceTokenChange()
+    _ = try await clerk.identityController.updateDeviceToken(to: "replacement-device-token")
 
     try await middleware.validate(response, data: data, for: request)
 
@@ -393,6 +393,44 @@ struct ClerkClientSyncResponseMiddlewareTests {
     try await middleware.validate(response, data: data, for: request)
 
     #expect(clerk.client?.id == expectedClient.id)
+  }
+
+  @Test
+  func environmentResponseWithoutAnIdentityUpdateSucceedsWhenKeychainIsUnreadable() async throws {
+    let clerk = Clerk()
+    clerk.dependencies = MockDependencyContainer(
+      apiClient: createMockAPIClient(runtimeScope: clerk.runtimeScope),
+      keychain: MissingEntitlementKeychain()
+    )
+    let middleware = ClerkClientSyncResponseMiddleware(runtimeScope: .current(clerkProvider: { clerk }))
+    let url = try #require(URL(string: "https://example.com/v1/environment"))
+    let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+    let data = Data(#"{"auth_config":{},"display_config":{}}"#.utf8)
+    try await middleware.validate(response, data: data, for: URLRequest(url: url))
+    #expect(clerk.client == nil)
+  }
+
+  @Test
+  func tokenOnlyRotationRequiresAReadableKeychainButAnInvalidClientDoesNot() async throws {
+    let clerk = Clerk()
+    clerk.dependencies = MockDependencyContainer(
+      apiClient: createMockAPIClient(runtimeScope: clerk.runtimeScope),
+      keychain: MissingEntitlementKeychain()
+    )
+    let middleware = ClerkClientSyncResponseMiddleware(runtimeScope: .current(clerkProvider: { clerk }))
+    let url = try #require(URL(string: "https://example.com/v1/environment"))
+    let response = try #require(HTTPURLResponse(
+      url: url,
+      statusCode: 200,
+      httpVersion: nil,
+      headerFields: ["Authorization": "rotated-token"]
+    ))
+    let request = URLRequest(url: url)
+    try await middleware.validate(response, data: Data(#"{"client":{"broken":true}}"#.utf8), for: request)
+    await #expect(throws: KeychainError.self) {
+      try await middleware.validate(response, data: Data("{}".utf8), for: request)
+    }
+    #expect(clerk.client == nil)
   }
 
   @Test

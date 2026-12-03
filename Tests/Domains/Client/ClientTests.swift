@@ -363,7 +363,7 @@ private final class DeviceTokenChangingClientService: ClientServiceProtocol {
 
   @MainActor
   func getResponse(skipClientId _: Bool) async throws -> ClientServiceResponse {
-    Clerk.shared.identityController.clearCachedClientStateAfterDeviceTokenChange()
+    _ = try await Clerk.shared.identityController.updateDeviceToken(to: "replacement-device-token")
     return response
   }
 }
