@@ -53,7 +53,7 @@ struct ClerkIdentityControllerTests {
   }
 
   @Test
-  func externalTransitionUsesLegacyPersistenceThroughSameBoundary() throws {
+  func externalTransitionUsesLegacyPersistenceThroughSameBoundary() async throws {
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
     clerk.dependencies = MockDependencyContainer(
@@ -75,7 +75,7 @@ struct ClerkIdentityControllerTests {
       )
     }
 
-    #expect(task == nil)
+    try await #require(task).value
     #expect(didApply)
     #expect(try keychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue) == "legacy-token")
     #expect(clerk.client == identity.client)
@@ -453,6 +453,186 @@ struct ClerkIdentityControllerTests {
   }
 
   @Test
+  func identicalLegacyResponsesDoNotWriteKeychainAgain() async throws {
+    let keychain = ObservedLegacyKeychain()
+    let clerk = makeLegacyClerk(keychain: keychain)
+    clerk.internalStateChanges.addObserver(WatchConnectivityCoordinator(sync: RecordingWatchTransport()))
+    let date = Date(timeIntervalSince1970: 100)
+    let client = makeClient(id: "same-client")
+
+    try await applyLegacyResponse(.client(client), token: .set("token"), to: clerk, date: date, sequence: 1)
+    let initialWrites = keychain.mutations
+    #expect(!initialWrites.isEmpty)
+
+    try await applyLegacyResponse(.client(client), token: .set("token"), to: clerk, date: date, sequence: 2)
+
+    #expect(keychain.mutations == initialWrites)
+  }
+
+  @Test
+  func existingUnorderedClientCacheIsPreservedOnAnIdenticalResponse() async throws {
+    let keychain = ObservedLegacyKeychain()
+    let clerk = makeLegacyClerk(keychain: keychain)
+    let client = makeClient(id: "same-client")
+    let date = Date(timeIntervalSince1970: 100)
+    try await applyLegacyResponse(.client(client), token: .set("token"), to: clerk, date: date, sequence: 1)
+    let oldFormat = try JSONSerialization.jsonObject(with: JSONEncoder.clerkEncoder.encode(client))
+    let bytes = try JSONSerialization.data(withJSONObject: oldFormat, options: [.prettyPrinted])
+    try keychain.set(bytes, forKey: ClerkKeychainKey.cachedClient.rawValue)
+    let initialWrites = keychain.mutations
+
+    try await applyLegacyResponse(.client(client), token: .set("token"), to: clerk, date: date, sequence: 2)
+
+    #expect(keychain.mutations == initialWrites)
+    #expect(try keychain.data(forKey: ClerkKeychainKey.cachedClient.rawValue) == bytes)
+  }
+
+  @Test
+  func slowLegacyWriteDoesNotBlockMainActorAndLaterIdentityWins() async throws {
+    let keychain = ObservedLegacyKeychain(delayFirstTokenWrite: true)
+    let clerk = makeLegacyClerk(keychain: keychain)
+    clerk.internalStateChanges.addObserver(WatchConnectivityCoordinator(sync: RecordingWatchTransport()))
+    let date = Date(timeIntervalSince1970: 100)
+
+    async let initial: Void = applyLegacyResponse(
+      .client(makeClient(id: "original")), token: .set("first"), to: clerk, date: date, sequence: 1
+    )
+    for await _ in keychain.firstDelayedWrite {
+      break
+    }
+    #expect(!keychain.didFinishDelayedWrite)
+
+    try await applyLegacyResponse(
+      .client(makeClient(id: "replacement")), token: .set("second"), to: clerk, date: date, sequence: 2
+    )
+    try await initial
+    #expect(clerk.client?.id == "replacement")
+    let storedClient: Client? = try keychain.data(forKey: ClerkKeychainKey.cachedClient.rawValue).map {
+      try JSONDecoder.clerkDecoder.decode(Client.self, from: $0)
+    }
+    #expect(storedClient?.id == "replacement")
+
+    try await applyLegacyResponse(.explicitClear, token: .clear, to: clerk, date: date, sequence: 3)
+    #expect(clerk.client == nil)
+    #expect(try keychain.data(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue) == nil)
+    #expect(try keychain.data(forKey: ClerkKeychainKey.cachedClient.rawValue) == nil)
+    #expect(keychain.mutations.allSatisfy { !$0.onMainThread })
+  }
+
+  @Test
+  func outgoingLegacyRequestWaitsForTheCompleteIdentityTransition() async throws {
+    let keychain = ObservedLegacyKeychain(delayFirstTokenWrite: true)
+    let clerk = makeLegacyClerk(keychain: keychain)
+    async let pending: Void = applyLegacyResponse(
+      .client(makeClient(id: "new-client")), token: .set("new-token"), to: clerk,
+      date: Date(timeIntervalSince1970: 100), sequence: 1
+    )
+    for await _ in keychain.firstDelayedWrite {
+      break
+    }
+    let request = try await clerk.identityController.captureRequestIdentity()
+    #expect(request.deviceToken == "new-token")
+    #expect(request.clientID == "new-client")
+    try await pending
+  }
+
+  @Test
+  func clearingLegacyStorageDuringWriteCannotRestoreCredentialsOnRelaunch() async throws {
+    let keychain = ObservedLegacyKeychain(delayFirstTokenWrite: true)
+    let clerk = makeLegacyClerk(keychain: keychain)
+    async let pending: Void = applyLegacyResponse(
+      .client(makeClient(id: "previous")), token: .set("old-token"), to: clerk,
+      date: Date(timeIntervalSince1970: 100), sequence: 1
+    )
+    for await _ in keychain.firstDelayedWrite {
+      break
+    }
+    #expect(!keychain.didFinishDelayedWrite)
+    try await clerk.clearAllKeychainItemsAndWait()
+    try await pending
+    let relaunched = makeLegacyClerk(keychain: keychain)
+    relaunched.cacheManager?.loadCachedIdentity()
+    #expect(relaunched.identityController.currentDeviceToken == nil)
+    #expect(relaunched.client == nil)
+  }
+
+  @Test
+  func foregroundWatchSyncAndRelaunchCannotPairANewTokenWithThePreviousClient() async throws {
+    let storage = ObservedLegacyKeychain(pauseAfterStoringToken: "second")
+    let clerk = makeLegacyClerk(keychain: storage)
+    let date = Date(timeIntervalSince1970: 100)
+    try await applyLegacyResponse(.client(makeClient(id: "first-client")), token: .set("first"), to: clerk, date: date, sequence: 1)
+    let transport = RecordingWatchTransport()
+    let coordinator = WatchConnectivityCoordinator(sync: transport)
+    async let rotation: Void = applyLegacyResponse(
+      .client(makeClient(id: "second-client")), token: .set("second"), to: clerk, date: date, sequence: 2
+    )
+    for await _ in storage.firstDelayedWrite {
+      break
+    }
+    defer { storage.resumeWrite() }
+    try coordinator.handle(.applicationDidEnterForeground, from: clerk)
+    let relaunched = makeLegacyClerk(keychain: storage)
+    relaunched.cacheManager?.loadCachedIdentity()
+    #expect(relaunched.client?.id != "first-client")
+    storage.resumeWrite()
+    try await rotation
+    await clerk.identityController.waitForPendingLocalOperations()
+    #expect(!transport.payloads.isEmpty)
+    #expect(transport.payloads.allSatisfy { payload in
+      (payload.deviceToken == "first" && payload.client?.id == "first-client")
+        || (payload.deviceToken == "second" && payload.client?.id == "second-client")
+    })
+  }
+
+  @Test
+  func failingToRemoveThePreviousClientDoesNotCommitANewIdentity() async throws {
+    for nextToken in ["existing", "replacement"] {
+      let keychain = ObservedLegacyKeychain()
+      let clerk = makeLegacyClerk(keychain: keychain)
+      let date = Date(timeIntervalSince1970: 100)
+      try await applyLegacyResponse(.client(makeClient(id: "original")), token: .set("existing"), to: clerk, date: date, sequence: 1)
+      keychain.rejectClientDeletion()
+      await #expect(throws: ObservedLegacyKeychain.Failure.self) {
+        try await applyLegacyResponse(.explicitClear, token: .set(nextToken), to: clerk, date: date, sequence: 2)
+      }
+      #expect(try keychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue) == "existing")
+      #expect(clerk.client?.id == "original")
+    }
+  }
+
+  private func makeLegacyClerk(keychain: any KeychainStorage) -> Clerk {
+    let clerk = Clerk()
+    clerk.dependencies = MockDependencyContainer(
+      apiClient: createMockAPIClient(runtimeScope: clerk.runtimeScope),
+      keychain: keychain
+    )
+    clerk.cacheManager = CacheManager(coordinator: clerk, keychain: keychain)
+    return clerk
+  }
+
+  private func applyLegacyResponse(
+    _ update: ClientResponseUpdate,
+    token: ClerkDeviceTokenResponseUpdate,
+    to clerk: Clerk,
+    date: Date,
+    sequence: Int
+  ) async throws {
+    try await clerk.identityController.applyNetworkResponse(
+      ClientSyncResponseContext(
+        update: update,
+        deviceTokenUpdate: token,
+        requestDeviceToken: nil,
+        baseGeneration: nil,
+        serverDate: date,
+        isCanonicalClientRequest: true,
+        clientResponseGeneration: nil,
+        responseSequence: sequence
+      )
+    )
+  }
+
+  @Test
   func legacyResponseTokenRotationFencesOldTokenResponses() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
@@ -651,5 +831,95 @@ private final class ControllerFailingOnceIdentityStore: @unchecked Sendable,
       }
       record = updated
     }
+  }
+}
+
+@MainActor
+private final class RecordingWatchTransport: WatchConnectivitySyncing {
+  var payloads: [WatchSyncPayload] = []
+
+  func sync(_ payload: WatchSyncPayload) {
+    payloads.append(payload)
+  }
+}
+
+private final class ObservedLegacyKeychain: KeychainStorage, @unchecked Sendable {
+  enum Failure: Error { case clientDeletion }
+
+  struct Mutation: Equatable {
+    let key: String
+    let onMainThread: Bool
+  }
+
+  private let storage = InMemoryKeychain()
+  private let lock = NSLock()
+  private let delayFirstTokenWrite: Bool
+  private let pauseAfterStoringToken: String?
+  private let writeReleased = DispatchSemaphore(value: 0)
+  private var recordedMutations: [Mutation] = []
+  private var finishedDelayedWrite = false
+  private var rejectsClientDeletion = false
+  private let delayedWriteContinuation: AsyncStream<Void>.Continuation
+  let firstDelayedWrite: AsyncStream<Void>
+
+  init(delayFirstTokenWrite: Bool = false, pauseAfterStoringToken: String? = nil) {
+    self.delayFirstTokenWrite = delayFirstTokenWrite
+    self.pauseAfterStoringToken = pauseAfterStoringToken
+    (firstDelayedWrite, delayedWriteContinuation) = AsyncStream.makeStream()
+  }
+
+  var mutations: [Mutation] {
+    lock.withLock { recordedMutations }
+  }
+
+  var didFinishDelayedWrite: Bool {
+    lock.withLock { finishedDelayedWrite }
+  }
+
+  func set(_ data: Data, forKey key: String) throws {
+    let shouldDelay = lock.withLock {
+      let shouldDelay = delayFirstTokenWrite && key == ClerkKeychainKey.clerkDeviceToken.rawValue
+        && !recordedMutations.contains { $0.key == key }
+      recordedMutations.append(Mutation(key: key, onMainThread: Thread.isMainThread))
+      return shouldDelay
+    }
+    if shouldDelay {
+      delayedWriteContinuation.yield()
+      delayedWriteContinuation.finish()
+      Thread.sleep(forTimeInterval: 2.1)
+      lock.withLock { finishedDelayedWrite = true }
+    }
+    try storage.set(data, forKey: key)
+    if let pauseAfterStoringToken, key == ClerkKeychainKey.clerkDeviceToken.rawValue,
+       data == Data(pauseAfterStoringToken.utf8)
+    {
+      delayedWriteContinuation.yield()
+      delayedWriteContinuation.finish()
+      _ = writeReleased.wait(timeout: .now() + 5)
+    }
+  }
+
+  func resumeWrite() {
+    writeReleased.signal()
+  }
+
+  func rejectClientDeletion() {
+    lock.withLock { rejectsClientDeletion = true }
+  }
+
+  func data(forKey key: String) throws -> Data? {
+    try storage.data(forKey: key)
+  }
+
+  func deleteItem(forKey key: String) throws {
+    if key == ClerkKeychainKey.cachedClient.rawValue, lock.withLock({ rejectsClientDeletion }) {
+      throw Failure.clientDeletion
+    }
+    lock.withLock { recordedMutations.append(Mutation(key: key, onMainThread: Thread.isMainThread)) }
+    try storage.deleteItem(forKey: key)
+  }
+
+  func hasItem(forKey key: String) throws -> Bool {
+    try storage.hasItem(forKey: key)
   }
 }

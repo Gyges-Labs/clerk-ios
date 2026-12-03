@@ -67,13 +67,8 @@ private actor CachePersistenceWorker {
   func saveClient(_ client: Client, serverFetchDate: Date?) {
     guard atomicIdentityStore == nil else { return }
     do {
-      let clientData = try JSONEncoder.clerkEncoder.encode(client)
-      try identityKeychain.set(clientData, forKey: ClerkKeychainKey.cachedClient.rawValue)
-      if let serverFetchDate {
-        saveServerFetchDate(serverFetchDate)
-      } else {
-        try identityKeychain.deleteItem(forKey: ClerkKeychainKey.cachedClientServerDate.rawValue)
-      }
+      try identityKeychain.persistCachedClient(client)
+      try persistServerFetchDate(serverFetchDate)
     } catch {
       ClerkLogger.logError(
         error,
@@ -85,13 +80,23 @@ private actor CachePersistenceWorker {
   func saveServerFetchDate(_ date: Date) {
     guard atomicIdentityStore == nil else { return }
     do {
-      let dateString = String(date.timeIntervalSince1970)
-      try identityKeychain.set(dateString, forKey: ClerkKeychainKey.cachedClientServerDate.rawValue)
+      try persistServerFetchDate(date)
     } catch {
       ClerkLogger.logError(
         error,
         message: "Failed to save server fetch date to keychain. This is non-critical."
       )
+    }
+  }
+
+  private func persistServerFetchDate(_ date: Date?) throws {
+    let key = ClerkKeychainKey.cachedClientServerDate.rawValue
+    let data = date.map { Data(String($0.timeIntervalSince1970).utf8) }
+    guard try identityKeychain.data(forKey: key) != data else { return }
+    if let data {
+      try identityKeychain.set(data, forKey: key)
+    } else {
+      try identityKeychain.deleteItem(forKey: key)
     }
   }
 
@@ -110,12 +115,8 @@ private actor CachePersistenceWorker {
   func deleteClient(serverFetchDate: Date?) {
     guard atomicIdentityStore == nil else { return }
     do {
-      try identityKeychain.deleteItem(forKey: ClerkKeychainKey.cachedClient.rawValue)
-      if let serverFetchDate {
-        saveServerFetchDate(serverFetchDate)
-      } else {
-        try identityKeychain.deleteItem(forKey: ClerkKeychainKey.cachedClientServerDate.rawValue)
-      }
+      try identityKeychain.persistCachedClient(nil)
+      try persistServerFetchDate(serverFetchDate)
     } catch {
       ClerkLogger.logError(
         error,
@@ -363,7 +364,7 @@ final class CacheManager {
     persistenceState.freeze()
   }
 
-  func drainFrozenPersistence() async {
+  func waitForPendingPersistence() async {
     await pendingPersistenceTask?.value
   }
 

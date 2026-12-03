@@ -745,7 +745,7 @@ extension Clerk {
     try runtime.validateStableRuntime()
     switch response.update {
     case .client(let responseClient):
-      identityController.applyDecodedClientFallback(
+      try await identityController.applyDecodedClientFallback(
         responseClient,
         responseSequence: response.requestSequence,
         serverDate: response.serverDate,

@@ -321,7 +321,7 @@ extension Clerk {
       var atomicIdentityDeleted = !identityClear.usesAtomicLocalPersistence
         || !failedOperations.contains(.deleteAtomicIdentity)
 
-      await cacheManager?.drainFrozenPersistence()
+      await cacheManager?.waitForPendingPersistence()
       attemptKeychainClear(
         .clearAppLocalKeychain,
         recording: &failedOperations,

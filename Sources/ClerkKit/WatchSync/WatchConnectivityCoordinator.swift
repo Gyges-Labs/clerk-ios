@@ -59,6 +59,10 @@ final class WatchConnectivityCoordinator: ClerkInternalStateChangeObserver {
   private var clientRefreshTask: Task<Void, Never>?
   private var clientRefreshTaskID: UUID?
 
+  init(sync: any WatchConnectivitySyncing) {
+    watchConnectivitySync = sync
+  }
+
   init() {
     #if os(iOS)
     watchConnectivitySync = createWatchConnectivityManager(
@@ -151,7 +155,18 @@ final class WatchConnectivityCoordinator: ClerkInternalStateChangeObserver {
 
   func syncCurrentState(from clerk: Clerk) {
     guard isAcceptingIdentityUpdates, watchConnectivitySync != nil else { return }
+    if clerk.sharedSessionSyncCoordinator == nil, clerk.dependencies.atomicIdentityIO == nil {
+      // The legacy token can already be durable while its matching Client is still being installed.
+      _ = clerk.identityController.enqueueLocalOperation { [weak self] _ in
+        self?.publishCurrentState(from: clerk)
+      }
+    } else {
+      publishCurrentState(from: clerk)
+    }
+  }
 
+  private func publishCurrentState(from clerk: Clerk) {
+    guard isAcceptingIdentityUpdates else { return }
     let watchSyncKeychain = clerk.dependencies.watchSyncKeychain
     do {
       let metadata = try resolvedWatchMetadata(
@@ -666,36 +681,35 @@ extension WatchConnectivityCoordinator {
     from clerk: Clerk,
     keychain: any KeychainStorage
   ) throws -> WatchSyncMetadataRecord {
-    let store = WatchSyncMetadataStore(keychain: keychain)
-    var record = try store.load()
-    let deviceTokenVersion = try WatchSyncVersion(
-      rawValue: record.effectiveDeviceTokenVersion
-    ).next()
-    let authVersion = try max(
-      authGeneration ?? .initial,
-      effectiveVersion(
-        accepted: record.authVersion,
-        pending: record.pendingAuthVersion
-      ) ?? .initial
-    ).next()
-
-    let deviceToken = clerk.deviceToken.nilIfEmpty
-    record.deviceTokenState = deviceToken == nil ? .cleared : .set
-    record.deviceTokenVersion = deviceTokenVersion.rawValue
-    record.deviceTokenFingerprint = Self.deviceTokenFingerprint(deviceToken)
-    record.deviceTokenSource = nil
-    record.discardPendingDeviceToken()
-    record.authState = clerk.client == nil ? .cleared : .set
-    record.authVersion = authVersion.rawValue
-    record.authFingerprint = try Self.authFingerprint(
+    let record = try WatchSyncMetadataStore(keychain: keychain).saveIdentity(
+      deviceToken: clerk.deviceToken,
       client: clerk.client,
-      serverDate: clerk.lastClientServerFetchDate
+      serverDate: clerk.lastClientServerFetchDate,
+      generation: authGeneration?.rawValue ?? 0,
+      skipUnchanged: false
     )
-    record.authSource = nil
-    record.discardPendingAuth()
-    try store.save(record)
-    setAuthGeneration(authVersion)
+    setAuthGeneration(WatchSyncVersion(rawValue: record.effectiveAuthVersion))
     return record
+  }
+
+  func handleLegacyIdentityChange(_ identity: ClerkIdentitySnapshot, from clerk: Clerk) async throws {
+    guard isAcceptingIdentityUpdates, !isApplyingRemotePayload else { return }
+    let keychain = clerk.dependencies.watchSyncKeychain
+    let generation = authGeneration?.rawValue ?? 0
+    let invalidation = clerk.identityController.invalidatedThroughRevision
+    let metadata = try await Task.detached {
+      try WatchSyncMetadataStore(keychain: keychain).saveIdentity(
+        deviceToken: identity.deviceToken, client: identity.client, serverDate: identity.serverDate,
+        generation: generation, skipUnchanged: true
+      )
+    }.value
+    guard isAcceptingIdentityUpdates, invalidation == clerk.identityController.invalidatedThroughRevision else { return }
+    let version = WatchSyncVersion(rawValue: metadata.effectiveAuthVersion)
+    setAuthGeneration(version)
+    try watchConnectivitySync?.sync(WatchSyncPayload(
+      deviceToken: identity.deviceToken, client: identity.client, clientServerFetchDate: identity.serverDate,
+      environment: clerk.environment, metadata: metadata, authGeneration: version
+    ))
   }
 
   private func stagePendingWatchMetadata(
@@ -767,7 +781,7 @@ extension WatchConnectivityCoordinator {
             } catch {
               ClerkLogger.logError(error, message: "Failed to finalize Watch identity metadata")
             }
-            syncCurrentState(from: clerk)
+            publishCurrentState(from: clerk)
             if candidate.requiresClientRefresh {
               scheduleRefresh(for: clerk)
             }

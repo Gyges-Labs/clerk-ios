@@ -267,13 +267,13 @@ struct ClerkResponseClientStateTests {
   // MARK: - Watch Sync (Authoritative / Phone → Watch)
 
   @Test
-  func watchReducerCanApplyAuthoritativeIncomingState() {
+  func watchReducerCanApplyAuthoritativeIncomingState() async {
     let clerk = makeIsolatedClerk()
     let current = client(id: "client-current", signInId: "sign-in-current", updatedAt: 4000, lastActiveSessionId: "session-current")
     let replacement = client(id: "client-replacement", signInId: "sign-in-replacement", updatedAt: 3000, lastActiveSessionId: "session-replacement")
 
     clerk.applyResponseClient(current, responseSequence: 10)
-    applyRemoteAuthPayload(
+    await applyRemoteAuthPayload(
       replacement,
       incomingServerFetchDate: Date(timeIntervalSince1970: 1),
       incomingIsAuthoritative: true,
@@ -285,12 +285,12 @@ struct ClerkResponseClientStateTests {
   }
 
   @Test
-  func watchReducerAuthoritativeNilClearsClient() {
+  func watchReducerAuthoritativeNilClearsClient() async {
     let clerk = makeIsolatedClerk()
     let current = client(id: "client-current", signInId: "sign-in-current", updatedAt: 4000)
     clerk.applyResponseClient(current, responseSequence: 10)
 
-    applyRemoteAuthPayload(
+    await applyRemoteAuthPayload(
       nil,
       incomingServerFetchDate: nil,
       incomingIsAuthoritative: true,
@@ -303,7 +303,7 @@ struct ClerkResponseClientStateTests {
   // MARK: - Watch Sync (Non-authoritative / Watch → Phone)
 
   @Test
-  func nonAuthoritativeWatchSyncRefreshesInsteadOfReplacingActivePhone() {
+  func nonAuthoritativeWatchSyncRefreshesInsteadOfReplacingActivePhone() async {
     let clerk = makeIsolatedClerk()
     let phoneClient = client(id: "client-phone", signInId: "sign-in-phone", updatedAt: 4000, lastActiveSessionId: "session-phone")
     let watchClient = client(id: "client-watch", signInId: "sign-in-watch", updatedAt: 3000, lastActiveSessionId: "session-watch")
@@ -311,7 +311,7 @@ struct ClerkResponseClientStateTests {
     let watchServerDate = Date(timeIntervalSince1970: 200)
 
     clerk.applyResponseClient(phoneClient, responseSequence: 1, serverDate: phoneServerDate)
-    applyRemoteAuthPayload(
+    await applyRemoteAuthPayload(
       watchClient,
       incomingServerFetchDate: watchServerDate,
       incomingIsAuthoritative: false,
@@ -326,9 +326,11 @@ struct ClerkResponseClientStateTests {
   @Test
   func nonAuthoritativeWatchSyncSameVersionRefreshesWhenLocalVersionExists() async throws {
     let serverClient = client(id: "client-server", signInId: "sign-in-server", updatedAt: 5000)
+    let (allowRefresh, releaseRefresh) = AsyncStream<Void>.makeStream()
     let refreshed = LockIsolated(false)
     let clerk = makeIsolatedClerk(
       clientService: MockClientService {
+        for await _ in allowRefresh {}
         refreshed.setValue(true)
         return serverClient
       }
@@ -340,7 +342,7 @@ struct ClerkResponseClientStateTests {
     let watchClient = client(id: "client-watch", signInId: "sign-in-watch", updatedAt: 3000, lastActiveSessionId: "session-watch")
 
     clerk.applyResponseClient(phoneClient, responseSequence: 1, serverDate: Date(timeIntervalSince1970: 100))
-    applyRemoteAuthPayload(
+    await applyRemoteAuthPayload(
       watchClient,
       incomingServerFetchDate: Date(timeIntervalSince1970: 200),
       incomingIsAuthoritative: false,
@@ -349,6 +351,7 @@ struct ClerkResponseClientStateTests {
     )
 
     #expect(clerk.client?.id == phoneClient.id)
+    releaseRefresh.finish()
     try await waitUntil {
       clerk.client?.id == serverClient.id
     }
@@ -356,7 +359,7 @@ struct ClerkResponseClientStateTests {
   }
 
   @Test
-  func nonAuthoritativeWatchSyncKeepsPhoneClientWhenServerFetchDateIsOlder() {
+  func nonAuthoritativeWatchSyncKeepsPhoneClientWhenServerFetchDateIsOlder() async {
     let clerk = makeIsolatedClerk()
     let phoneClient = client(id: "client-phone", signInId: "sign-in-phone", updatedAt: 3000, lastActiveSessionId: "session-phone")
     let watchClient = client(id: "client-watch", signInId: "sign-in-watch", updatedAt: 5000, lastActiveSessionId: "session-watch")
@@ -364,7 +367,7 @@ struct ClerkResponseClientStateTests {
     let watchServerDate = Date(timeIntervalSince1970: 100)
 
     clerk.applyResponseClient(phoneClient, responseSequence: 1, serverDate: phoneServerDate)
-    applyRemoteAuthPayload(
+    await applyRemoteAuthPayload(
       watchClient,
       incomingServerFetchDate: watchServerDate,
       incomingIsAuthoritative: false,
@@ -376,13 +379,13 @@ struct ClerkResponseClientStateTests {
   }
 
   @Test
-  func nonAuthoritativeWatchSyncSchedulesRefreshWhenNoServerFetchDates() {
+  func nonAuthoritativeWatchSyncSchedulesRefreshWhenNoServerFetchDates() async {
     let clerk = makeIsolatedClerk()
     let phoneClient = client(id: "client-phone", signInId: "sign-in-phone", updatedAt: 4000, lastActiveSessionId: "session-phone")
     let watchClient = client(id: "client-watch", signInId: "sign-in-watch", updatedAt: 5000, lastActiveSessionId: "session-watch")
 
     clerk.applyResponseClient(phoneClient, responseSequence: 1)
-    applyRemoteAuthPayload(
+    await applyRemoteAuthPayload(
       watchClient,
       incomingServerFetchDate: nil,
       incomingIsAuthoritative: false,
@@ -395,12 +398,12 @@ struct ClerkResponseClientStateTests {
   }
 
   @Test
-  func nonAuthoritativeWatchSyncNilDoesNotClearPhoneClient() {
+  func nonAuthoritativeWatchSyncNilDoesNotClearPhoneClient() async {
     let clerk = makeIsolatedClerk()
     let phoneClient = client(id: "client-phone", signInId: "sign-in-phone", updatedAt: 4000)
 
     clerk.applyResponseClient(phoneClient, responseSequence: 1, serverDate: Date(timeIntervalSince1970: 100))
-    applyRemoteAuthPayload(
+    await applyRemoteAuthPayload(
       nil,
       incomingServerFetchDate: Date(timeIntervalSince1970: 200),
       incomingIsAuthoritative: false,
@@ -413,7 +416,7 @@ struct ClerkResponseClientStateTests {
   }
 
   @Test
-  func nonAuthoritativeWatchSyncClearDoesNotPublishStalePhoneClientAsCleared() throws {
+  func nonAuthoritativeWatchSyncClearDoesNotPublishStalePhoneClientAsCleared() async throws {
     let phoneClient = client(id: "client-phone", signInId: "sign-in-phone", updatedAt: 4000)
     let clerk = makeIsolatedClerk(clientService: MockClientService { phoneClient })
     let keychain = clerk.dependencies.keychain
@@ -429,6 +432,7 @@ struct ClerkResponseClientStateTests {
     )
 
     coordinator.apply(clearPayload, from: .watch, to: clerk)
+    await coordinator.waitForIdentityPublications()
     let outgoingPayload = try WatchSyncPayload(
       clerk: clerk,
       metadata: WatchSyncMetadataStore(keychain: keychain).load(),
@@ -451,13 +455,13 @@ struct ClerkResponseClientStateTests {
   }
 
   @Test
-  func nonAuthoritativeWatchSyncSeedsPhoneWhenNoLocalClient() {
+  func nonAuthoritativeWatchSyncSeedsPhoneWhenNoLocalClient() async {
     let clerk = makeIsolatedClerk()
     clerk.client = nil
     let watchClient = client(id: "client-watch", signInId: "sign-in-watch", updatedAt: 3000, lastActiveSessionId: "session-watch")
     let watchServerDate = Date(timeIntervalSince1970: 100)
 
-    applyRemoteAuthPayload(
+    await applyRemoteAuthPayload(
       watchClient,
       incomingServerFetchDate: watchServerDate,
       incomingIsAuthoritative: false,
@@ -470,11 +474,11 @@ struct ClerkResponseClientStateTests {
   }
 
   @Test
-  func nonAuthoritativeWatchSyncNilDoesNotSeedPhone() {
+  func nonAuthoritativeWatchSyncNilDoesNotSeedPhone() async {
     let clerk = makeIsolatedClerk()
     clerk.client = nil
 
-    applyRemoteAuthPayload(
+    await applyRemoteAuthPayload(
       nil,
       incomingServerFetchDate: nil,
       incomingIsAuthoritative: false,
@@ -485,14 +489,14 @@ struct ClerkResponseClientStateTests {
   }
 
   @Test
-  func nonAuthoritativeWatchSyncClearRecordsVersionWhenLocalAuthIsEmpty() throws {
+  func nonAuthoritativeWatchSyncClearRecordsVersionWhenLocalAuthIsEmpty() async throws {
     let clerk = makeIsolatedClerk()
     let keychain = clerk.dependencies.keychain
     let clearServerDate = Date(timeIntervalSince1970: 200)
     let staleServerDate = Date(timeIntervalSince1970: 300)
     clerk.client = nil
 
-    applyRemoteAuthPayload(
+    await applyRemoteAuthPayload(
       nil,
       incomingServerFetchDate: clearServerDate,
       incomingIsAuthoritative: false,
@@ -505,7 +509,7 @@ struct ClerkResponseClientStateTests {
     #expect(try WatchSyncMetadataStore(keychain: keychain).load().authState == .cleared)
     #expect(try WatchSyncMetadataStore(keychain: keychain).load().authVersion == 3)
 
-    applyRemoteAuthPayload(
+    await applyRemoteAuthPayload(
       client(id: "client-stale", signInId: "sign-in-stale", updatedAt: 4000),
       incomingServerFetchDate: staleServerDate,
       incomingIsAuthoritative: false,
@@ -521,9 +525,11 @@ struct ClerkResponseClientStateTests {
   @Test
   func nonAuthoritativeWatchSignInWithLowerVersionRefreshesPhone() async throws {
     let serverClient = client(id: "client-server", signInId: "sign-in-server", updatedAt: 5000)
+    let (allowRefresh, releaseRefresh) = AsyncStream<Void>.makeStream()
     let refreshed = LockIsolated(false)
     let clerk = makeIsolatedClerk(
       clientService: MockClientService {
+        for await _ in allowRefresh {}
         refreshed.setValue(true)
         return serverClient
       }
@@ -535,7 +541,7 @@ struct ClerkResponseClientStateTests {
     clerk.client = nil
 
     let watchClient = client(id: "client-watch", signInId: "sign-in-watch", updatedAt: 4000)
-    applyRemoteAuthPayload(
+    await applyRemoteAuthPayload(
       watchClient,
       incomingServerFetchDate: Date(timeIntervalSince1970: 300),
       incomingIsAuthoritative: false,
@@ -544,6 +550,7 @@ struct ClerkResponseClientStateTests {
     )
 
     #expect(clerk.client == nil)
+    releaseRefresh.finish()
     try await waitUntil {
       clerk.client?.id == serverClient.id
     }
@@ -642,7 +649,7 @@ struct ClerkResponseClientStateTests {
     incomingIsAuthoritative: Bool,
     version: WatchSyncVersion? = nil,
     to clerk: Clerk
-  ) {
+  ) async {
     let deviceTokenUpdate: WatchSyncDeviceTokenUpdate
     if incoming != nil {
       let token = (try? clerk.dependencies.identityKeychain.string(
@@ -663,7 +670,9 @@ struct ClerkResponseClientStateTests {
       clientUpdate: clientUpdate,
       environment: nil
     )
-    WatchConnectivityCoordinator().apply(payload, from: source, to: clerk)
+    let coordinator = WatchConnectivityCoordinator()
+    coordinator.apply(payload, from: source, to: clerk)
+    await coordinator.waitForIdentityPublications()
   }
 
   private func makeIsolatedClerk(clientService: (any ClientServiceProtocol)? = nil) -> Clerk {
