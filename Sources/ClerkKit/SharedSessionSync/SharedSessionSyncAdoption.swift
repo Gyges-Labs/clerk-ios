@@ -93,11 +93,9 @@ struct SharedSessionSyncAdoption {
   private func loadCoherentIdentity(
     from keychain: any KeychainStorage
   ) throws -> SharedSessionLocalIdentity? {
-    guard let tokenData = try keychain.data(
-      forKey: ClerkKeychainKey.clerkDeviceToken.rawValue
-    ),
-      let deviceToken = decodeString(tokenData)?.trimmingCharacters(in: .whitespacesAndNewlines),
-      !deviceToken.isEmpty
+    guard let tokenData = try LegacyIdentityItems.tokenData(in: keychain),
+          let deviceToken = decodeString(tokenData)?.trimmingCharacters(in: .whitespacesAndNewlines),
+          !deviceToken.isEmpty
     else {
       return nil
     }

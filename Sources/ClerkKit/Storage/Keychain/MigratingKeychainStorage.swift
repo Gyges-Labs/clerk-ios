@@ -16,22 +16,39 @@ struct MigratingKeychainStorage: KeychainStorage {
     try primary.set(data, forKey: key)
   }
 
+  var coordinatesLegacyIdentity: Bool {
+    primary.coordinatesLegacyIdentity
+  }
+
+  func withLegacyIdentityWrite<T>(_ body: () throws -> T) throws -> T {
+    try primary.withLegacyIdentityWrite(body)
+  }
+
   func data(forKey key: String) throws -> Data? {
     if let data = try primary.data(forKey: key) {
       return data
     }
 
-    guard let fallbackData = try fallback.data(forKey: key) else {
-      return nil
+    if let item = ClerkKeychainKey(rawValue: key), ClerkKeychainKey.legacyIdentityItems.contains(item) {
+      // Copying a credential into the primary store is a write, including during a read.
+      guard let existing = try fallback.data(forKey: key) else { return nil }
+      guard coordinatesLegacyIdentity else { return existing }
+      do {
+        return try withLegacyIdentityWrite {
+          if let current = try primary.data(forKey: key) { return current }
+          return try copyFallbackItem(forKey: key)
+        }
+      } catch LegacyIdentityStorageError.writeInProgress {
+        return try primary.data(forKey: key) ?? fallback.data(forKey: key)
+      }
     }
+    return try copyFallbackItem(forKey: key)
+  }
 
-    do {
-      try primary.set(fallbackData, forKey: key)
-    } catch {
-      return fallbackData
-    }
-
-    return fallbackData
+  private func copyFallbackItem(forKey key: String) throws -> Data? {
+    guard let data = try fallback.data(forKey: key) else { return nil }
+    try? primary.set(data, forKey: key)
+    return data
   }
 
   func deleteItem(forKey key: String) throws {

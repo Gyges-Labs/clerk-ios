@@ -18,6 +18,13 @@ enum ClerkInternalStateChange {
 @MainActor
 protocol ClerkInternalStateChangeObserver: AnyObject {
   func handle(_ change: ClerkInternalStateChange, from clerk: Clerk) throws
+  func handleLegacyIdentityChange(_ identity: ClerkIdentitySnapshot, from clerk: Clerk) async throws
+}
+
+extension ClerkInternalStateChangeObserver {
+  func handleLegacyIdentityChange(_: ClerkIdentitySnapshot, from clerk: Clerk) async throws {
+    try handle(.identityDidChange, from: clerk)
+  }
 }
 
 @MainActor
@@ -30,6 +37,21 @@ struct ClerkInternalStateChangeEmitter {
 
   mutating func removeAllObservers() {
     observers.removeAll()
+  }
+
+  func emitLegacyIdentityChange(deviceToken: String?, from clerk: Clerk) async {
+    let client = clerk.authoritativeClient
+    let identity = ClerkIdentitySnapshot(
+      state: client == nil ? .cleared : .present, deviceToken: deviceToken,
+      client: client, serverDate: clerk.lastClientServerFetchDate
+    )
+    for observer in observers {
+      do {
+        try await observer.handleLegacyIdentityChange(identity, from: clerk)
+      } catch {
+        ClerkLogger.logError(error, message: "Failed to notify Clerk state observer")
+      }
+    }
   }
 
   func emit(_ change: ClerkInternalStateChange, from clerk: Clerk) throws {

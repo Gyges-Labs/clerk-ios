@@ -59,6 +59,10 @@ final class WatchConnectivityCoordinator: ClerkInternalStateChangeObserver {
   private var clientRefreshTask: Task<Void, Never>?
   private var clientRefreshTaskID: UUID?
 
+  init(sync: any WatchConnectivitySyncing) {
+    watchConnectivitySync = sync
+  }
+
   init() {
     #if os(iOS)
     watchConnectivitySync = createWatchConnectivityManager(
@@ -151,7 +155,18 @@ final class WatchConnectivityCoordinator: ClerkInternalStateChangeObserver {
 
   func syncCurrentState(from clerk: Clerk) {
     guard isAcceptingIdentityUpdates, watchConnectivitySync != nil else { return }
+    if clerk.sharedSessionSyncCoordinator == nil, clerk.dependencies.atomicIdentityIO == nil {
+      // The legacy token can already be durable while its matching Client is still being installed.
+      _ = clerk.identityController.enqueueLocalOperation { [weak self] _ in
+        self?.publishCurrentState(from: clerk)
+      }
+    } else {
+      publishCurrentState(from: clerk)
+    }
+  }
 
+  private func publishCurrentState(from clerk: Clerk) {
+    guard isAcceptingIdentityUpdates else { return }
     let watchSyncKeychain = clerk.dependencies.watchSyncKeychain
     do {
       let metadata = try resolvedWatchMetadata(
@@ -280,12 +295,20 @@ extension WatchConnectivityCoordinator {
       scheduleRefresh(for: clerk)
       return nil
     }
+    let candidate = IdentityCandidate(
+      state: client == nil ? .cleared : .present,
+      deviceToken: deviceToken,
+      client: client,
+      serverDate: serverDate,
+      tokenVersion: payload.deviceTokenUpdate.version,
+      authVersion: payload.clientUpdate.version,
+      requiresClientRefresh: requiresClientRefresh
+    )
     if !source.incomingDeviceIsAuthoritative,
        !shouldApplyNonAuthoritativeIdentityUpdate(
-         deviceToken: deviceToken,
-         client: client,
-         serverDate: serverDate,
+         candidate,
          clientUpdate: payload.clientUpdate,
+         metadata: metadata,
          clerk: clerk
        )
     {
@@ -295,15 +318,7 @@ extension WatchConnectivityCoordinator {
       return nil
     }
 
-    return IdentityCandidate(
-      state: client == nil ? .cleared : .present,
-      deviceToken: deviceToken,
-      client: client,
-      serverDate: serverDate,
-      tokenVersion: payload.deviceTokenUpdate.version,
-      authVersion: payload.clientUpdate.version,
-      requiresClientRefresh: requiresClientRefresh
-    )
+    return candidate
   }
 
   private func accepts(_ candidate: VersionAcceptance) -> Bool {
@@ -386,7 +401,7 @@ extension WatchConnectivityCoordinator {
               ),
               let durableFingerprint = try? Self.authFingerprint(
                 client: clerk.client,
-                serverDate: clerk.lastClientServerFetchDate
+                serverDate: metadata.publishedDate(for: clerk.client, localDate: clerk.lastClientServerFetchDate)
               )
     {
       metadata.pendingAuthVersion != version.rawValue
@@ -439,7 +454,7 @@ extension WatchConnectivityCoordinator {
       )
       durableAuthFingerprint = try Self.authFingerprint(
         client: clerk.client,
-        serverDate: clerk.lastClientServerFetchDate
+        serverDate: metadata.publishedDate(for: clerk.client, localDate: clerk.lastClientServerFetchDate)
       )
     } catch {
       return false
@@ -630,30 +645,29 @@ extension WatchConnectivityCoordinator {
   }
 
   private func shouldApplyNonAuthoritativeIdentityUpdate(
-    deviceToken: String?,
-    client: Client?,
-    serverDate: Date?,
+    _ candidate: IdentityCandidate,
     clientUpdate: WatchSyncClientUpdate,
+    metadata: WatchSyncMetadataRecord,
     clerk: Clerk
   ) -> Bool {
     let currentToken = clerk.deviceToken.nilIfEmpty
     guard currentToken != nil || clerk.client != nil else {
       return shouldApplyNonAuthoritativeClientUpdate(
         clientUpdate,
-        serverDate: serverDate,
+        serverDate: candidate.serverDate,
         clerk: clerk
       )
     }
 
     let incomingAuthFingerprint = try? Self.authFingerprint(
-      client: client,
-      serverDate: serverDate
+      client: candidate.client,
+      serverDate: candidate.serverDate
     )
     let currentAuthFingerprint = try? Self.authFingerprint(
       client: clerk.client,
-      serverDate: clerk.lastClientServerFetchDate
+      serverDate: metadata.publishedDate(for: clerk.client, localDate: clerk.lastClientServerFetchDate)
     )
-    guard deviceToken.nilIfEmpty == currentToken,
+    guard candidate.deviceToken.nilIfEmpty == currentToken,
           incomingAuthFingerprint == currentAuthFingerprint
     else {
       scheduleRefresh(for: clerk)
@@ -666,36 +680,35 @@ extension WatchConnectivityCoordinator {
     from clerk: Clerk,
     keychain: any KeychainStorage
   ) throws -> WatchSyncMetadataRecord {
-    let store = WatchSyncMetadataStore(keychain: keychain)
-    var record = try store.load()
-    let deviceTokenVersion = try WatchSyncVersion(
-      rawValue: record.effectiveDeviceTokenVersion
-    ).next()
-    let authVersion = try max(
-      authGeneration ?? .initial,
-      effectiveVersion(
-        accepted: record.authVersion,
-        pending: record.pendingAuthVersion
-      ) ?? .initial
-    ).next()
-
-    let deviceToken = clerk.deviceToken.nilIfEmpty
-    record.deviceTokenState = deviceToken == nil ? .cleared : .set
-    record.deviceTokenVersion = deviceTokenVersion.rawValue
-    record.deviceTokenFingerprint = Self.deviceTokenFingerprint(deviceToken)
-    record.deviceTokenSource = nil
-    record.discardPendingDeviceToken()
-    record.authState = clerk.client == nil ? .cleared : .set
-    record.authVersion = authVersion.rawValue
-    record.authFingerprint = try Self.authFingerprint(
+    let record = try WatchSyncMetadataStore(keychain: keychain).saveIdentity(
+      deviceToken: clerk.deviceToken,
       client: clerk.client,
-      serverDate: clerk.lastClientServerFetchDate
+      serverDate: clerk.lastClientServerFetchDate,
+      generation: authGeneration?.rawValue ?? 0,
+      skipUnchanged: false
     )
-    record.authSource = nil
-    record.discardPendingAuth()
-    try store.save(record)
-    setAuthGeneration(authVersion)
+    setAuthGeneration(WatchSyncVersion(rawValue: record.effectiveAuthVersion))
     return record
+  }
+
+  func handleLegacyIdentityChange(_ identity: ClerkIdentitySnapshot, from clerk: Clerk) async throws {
+    guard isAcceptingIdentityUpdates, !isApplyingRemotePayload else { return }
+    let keychain = clerk.dependencies.watchSyncKeychain
+    let generation = authGeneration?.rawValue ?? 0
+    let invalidation = clerk.identityController.invalidatedThroughRevision
+    let metadata = try await Task.detached {
+      try WatchSyncMetadataStore(keychain: keychain).saveIdentity(
+        deviceToken: identity.deviceToken, client: identity.client, serverDate: identity.serverDate,
+        generation: generation, skipUnchanged: true
+      )
+    }.value
+    guard isAcceptingIdentityUpdates, invalidation == clerk.identityController.invalidatedThroughRevision else { return }
+    let version = WatchSyncVersion(rawValue: metadata.effectiveAuthVersion)
+    setAuthGeneration(version)
+    try watchConnectivitySync?.sync(WatchSyncPayload(
+      deviceToken: identity.deviceToken, client: identity.client, clientServerFetchDate: identity.serverDate,
+      environment: clerk.environment, metadata: metadata, authGeneration: version
+    ))
   }
 
   private func stagePendingWatchMetadata(
@@ -748,7 +761,7 @@ extension WatchConnectivityCoordinator {
           state: candidate.state,
           deviceToken: candidate.deviceToken,
           client: candidate.client,
-          serverDate: candidate.serverDate
+          serverDate: candidate.serverDate ?? (candidate.state == .present ? clerk.lastClientServerFetchDate : nil)
         ).validated()
         return ClerkIdentityController.ExternalTransition(
           identity: identity,
@@ -767,7 +780,7 @@ extension WatchConnectivityCoordinator {
             } catch {
               ClerkLogger.logError(error, message: "Failed to finalize Watch identity metadata")
             }
-            syncCurrentState(from: clerk)
+            publishCurrentState(from: clerk)
             if candidate.requiresClientRefresh {
               scheduleRefresh(for: clerk)
             }

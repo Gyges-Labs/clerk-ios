@@ -219,22 +219,37 @@ package struct WatchSyncPayload {
     metadata: WatchSyncMetadataRecord,
     authGeneration: WatchSyncVersion
   ) throws {
+    try self.init(
+      deviceToken: clerk.deviceToken,
+      client: clerk.authoritativeClient,
+      clientServerFetchDate: clerk.lastClientServerFetchDate,
+      environment: clerk.environment,
+      metadata: metadata,
+      authGeneration: authGeneration
+    )
+  }
+
+  init(
+    deviceToken: String?, client: Client?, clientServerFetchDate: Date?,
+    environment: Clerk.Environment?, metadata: WatchSyncMetadataRecord, authGeneration: WatchSyncVersion
+  ) throws {
     guard !metadata.hasPendingIdentityMetadata else {
       throw ClerkClientError(message: "Cannot publish unresolved Watch identity metadata.", localizationBundle: .module)
     }
     deviceTokenUpdate = Self.deviceTokenUpdate(
-      deviceToken: clerk.deviceToken,
+      deviceToken: deviceToken,
       metadata: metadata
     )
     let persistedAuthState = metadata.authState
-    if let client = clerk.authoritativeClient {
-      clientUpdate = .snapshot(client: client, serverFetchDate: clerk.lastClientServerFetchDate, version: authGeneration)
-    } else if clerk.lastClientServerFetchDate != nil || persistedAuthState == .cleared {
-      clientUpdate = .cleared(serverFetchDate: clerk.lastClientServerFetchDate, version: authGeneration)
+    if let client {
+      let date = try metadata.publishedDate(for: client, localDate: clientServerFetchDate)
+      clientUpdate = .snapshot(client: client, serverFetchDate: date, version: authGeneration)
+    } else if clientServerFetchDate != nil || persistedAuthState == .cleared {
+      clientUpdate = .cleared(serverFetchDate: clientServerFetchDate, version: authGeneration)
     } else {
       clientUpdate = .notIncluded
     }
-    environment = clerk.environment
+    self.environment = environment
   }
 
   var applicationContext: [String: Any] {

@@ -55,17 +55,17 @@ final class StartupClientRefreshTakeover {
     if let coordinator = clerk.sharedSessionSyncCoordinator {
       let task = coordinator.enqueueSerializedLocalIdentityOperation { [weak self] in
         guard let self else { throw CancellationError() }
-        finishSerialized(id: id)
-      }
-      await finish(task: task, id: id)
-    } else if clerk.dependencies.atomicIdentityIO != nil {
-      let task = clerk.identityController.enqueueLocalOperation { [weak self] _ in
-        guard let self else { throw CancellationError() }
-        finishSerialized(id: id)
+        finishSerialized(id: id, deviceToken: coordinator.currentDeviceToken)
       }
       await finish(task: task, id: id)
     } else {
-      finishSerialized(id: id)
+      let task = clerk.identityController.enqueueLocalOperation { [weak self] revision in
+        guard let self else { throw CancellationError() }
+        let token = await clerk.identityController.currentLocalRequestToken(in: clerk)
+        guard revision > clerk.identityController.invalidatedThroughRevision else { throw CancellationError() }
+        finishSerialized(id: id, deviceToken: token)
+      }
+      await finish(task: task, id: id)
     }
   }
 
@@ -82,11 +82,17 @@ final class StartupClientRefreshTakeover {
         error,
         message: "Failed to serialize startup client refresh takeover completion"
       )
-      finishSerialized(id: id)
+      guard let clerk else { return }
+      let token: String? = if let coordinator = clerk.sharedSessionSyncCoordinator {
+        coordinator.currentDeviceToken
+      } else {
+        await clerk.identityController.currentLocalRequestToken(in: clerk)
+      }
+      finishSerialized(id: id, deviceToken: token)
     }
   }
 
-  private func finishSerialized(id: UUID) {
+  private func finishSerialized(id: UUID, deviceToken: String?) {
     guard let clerk,
           var activeTakeover,
           activeTakeover.requestIDs.remove(id) != nil
@@ -101,7 +107,7 @@ final class StartupClientRefreshTakeover {
 
     self.activeTakeover = nil
     guard checkpoint(
-      deviceToken: clerk.identityController.currentDeviceToken,
+      deviceToken: deviceToken,
       clerk: clerk
     ) == activeTakeover.checkpoint else {
       return
@@ -112,7 +118,7 @@ final class StartupClientRefreshTakeover {
   private func checkpoint(deviceToken: String?, clerk: Clerk) -> Checkpoint {
     Checkpoint(
       clientResponseGeneration: clerk.clientResponseGeneration,
-      deviceToken: deviceToken,
+      deviceToken: deviceToken.nilIfEmpty,
       client: clerk.client,
       serverDate: clerk.lastClientServerFetchDate
     )
@@ -134,25 +140,18 @@ extension ClerkIdentityController {
       )
     }
 
-    if clerk.dependencies.atomicIdentityIO != nil {
-      let task = enqueueLocalOperation { [weak self] _ in
-        guard let self else { throw CancellationError() }
-        return try captureSerializedRequestIdentity(
-          baseGeneration: 0,
-          deviceToken: localDeviceToken,
-          startupClientRefreshTakeoverID: startupClientRefreshTakeoverID,
-          authFlowRegistrationId: authFlowRegistrationId
-        )
-      }
-      return try await task.value
+    let task = enqueueLocalOperation { [weak self] revision in
+      guard let self else { throw CancellationError() }
+      let token = await currentLocalRequestToken(in: clerk)
+      guard revision > invalidatedThroughRevision else { throw CancellationError() }
+      return try captureSerializedRequestIdentity(
+        baseGeneration: 0,
+        deviceToken: token,
+        startupClientRefreshTakeoverID: startupClientRefreshTakeoverID,
+        authFlowRegistrationId: authFlowRegistrationId
+      )
     }
-
-    return try captureSerializedRequestIdentity(
-      baseGeneration: 0,
-      deviceToken: currentDeviceToken,
-      startupClientRefreshTakeoverID: startupClientRefreshTakeoverID,
-      authFlowRegistrationId: authFlowRegistrationId
-    )
+    return try await task.value
   }
 
   func captureSerializedRequestIdentity(

@@ -40,6 +40,14 @@ struct WatchSyncMetadataRecord: Codable, Equatable {
 
   static let empty = WatchSyncMetadataRecord()
 
+  func publishedDate(for client: Client?, localDate: Date?, pending: Bool = false) throws -> Date? {
+    let source = pending ? pendingAuthSource : authSource
+    let fingerprint = pending ? pendingAuthFingerprint : authFingerprint
+    guard source != nil, let fingerprint, let client, let localDate else { return localDate }
+    // An undated peer update keeps the local ordering date but must replay its original version unchanged.
+    return try WatchConnectivityCoordinator.authFingerprint(client: client, serverDate: nil) == fingerprint ? nil : localDate
+  }
+
   var effectiveDeviceTokenVersion: Int {
     max(deviceTokenVersion ?? 0, pendingDeviceTokenVersion ?? 0)
   }
@@ -133,6 +141,32 @@ enum WatchSyncMetadataStoreError: Error, Equatable {
 
 struct WatchSyncMetadataStore {
   let keychain: any KeychainStorage
+
+  func saveIdentity(
+    deviceToken: String?, client: Client?, serverDate: Date?, generation: Int, skipUnchanged: Bool
+  ) throws -> WatchSyncMetadataRecord {
+    var record = try load()
+    let token = deviceToken.nilIfEmpty
+    let tokenFingerprint = WatchConnectivityCoordinator.deviceTokenFingerprint(token)
+    let authFingerprint = try WatchConnectivityCoordinator.authFingerprint(client: client, serverDate: serverDate)
+    if skipUnchanged, !record.hasPendingIdentityMetadata, generation <= record.effectiveAuthVersion,
+       record.deviceTokenFingerprint == tokenFingerprint, record.authFingerprint == authFingerprint
+    {
+      return record
+    }
+    record.deviceTokenVersion = try WatchSyncVersion(rawValue: record.effectiveDeviceTokenVersion).next().rawValue
+    record.deviceTokenState = token == nil ? .cleared : .set
+    record.deviceTokenFingerprint = tokenFingerprint
+    record.deviceTokenSource = nil
+    record.discardPendingDeviceToken()
+    record.authVersion = try WatchSyncVersion(rawValue: max(generation, record.effectiveAuthVersion)).next().rawValue
+    record.authState = client == nil ? .cleared : .set
+    record.authFingerprint = authFingerprint
+    record.authSource = nil
+    record.discardPendingAuth()
+    try save(record)
+    return record
+  }
 
   func load() throws -> WatchSyncMetadataRecord {
     if let data = try keychain.data(forKey: ClerkKeychainKey.watchSyncMetadata.rawValue) {
@@ -522,7 +556,7 @@ extension WatchConnectivityCoordinator {
     if let version = record.pendingAuthVersion,
        try record.pendingAuthFingerprint == (Self.authFingerprint(
          client: clerk.client,
-         serverDate: clerk.lastClientServerFetchDate
+         serverDate: record.publishedDate(for: clerk.client, localDate: clerk.lastClientServerFetchDate, pending: true)
        ))
     {
       let authVersion = WatchSyncVersion(rawValue: version)
@@ -542,26 +576,22 @@ extension WatchConnectivityCoordinator {
     return record
   }
 
-  static func deviceTokenFingerprint(_ deviceToken: String?) -> String {
+  nonisolated static func deviceTokenFingerprint(_ deviceToken: String?) -> String {
     let deviceToken = deviceToken.nilIfEmpty
     return fingerprint(Data((deviceToken.map { "set\u{0}\($0)" } ?? "cleared").utf8))
   }
 
-  static func authFingerprint(client: Client?, serverDate: Date?) throws -> String {
+  nonisolated static func authFingerprint(client: Client?, serverDate: Date?) throws -> String {
     let payload = ClerkIdentitySnapshot(
       state: client == nil ? .cleared : .present,
       deviceToken: client == nil ? nil : "paired",
       client: client,
       serverDate: serverDate
     )
-    let encoder = JSONEncoder()
-    encoder.keyEncodingStrategy = .convertToSnakeCase
-    encoder.dateEncodingStrategy = .millisecondsSince1970
-    encoder.outputFormatting = .sortedKeys
-    return try fingerprint(encoder.encode(payload))
+    return try fingerprint(JSONEncoder.sortedClerkEncoder.encode(payload))
   }
 
-  private static func fingerprint(_ data: Data) -> String {
+  private nonisolated static func fingerprint(_ data: Data) -> String {
     SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
   }
 }

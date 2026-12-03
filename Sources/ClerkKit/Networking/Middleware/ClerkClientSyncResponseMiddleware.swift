@@ -160,6 +160,13 @@ struct ClientSyncResponseContext {
     self.authFlowRegistrationId = authFlowRegistrationId
   }
 
+  var rotatedDeviceTokenWithoutClient: String? {
+    guard case .absent = update, !isCanonicalClientRequest, case let .set(token) = deviceTokenUpdate else {
+      return nil
+    }
+    return token
+  }
+
   func resolvedIdentityPayload(
     currentDeviceToken: String?,
     currentClient: Client?,
@@ -188,8 +195,7 @@ struct ClientSyncResponseContext {
         serverDate: serverDate
       )
     case .absent:
-      guard !isCanonicalClientRequest,
-            case .set(let token) = deviceTokenUpdate,
+      guard let token = rotatedDeviceTokenWithoutClient,
             requestDeviceToken == currentDeviceToken
       else {
         return nil
@@ -203,7 +209,15 @@ struct ClientSyncResponseContext {
     case .invalid:
       return nil
     }
-    return try payload.validated()
+    let identity = try payload.validated()
+    guard let currentServerDate,
+          identity.state == .present || identity.serverDate != nil,
+          identity.serverDate.map({ $0 < currentServerDate }) ?? true
+    else { return identity }
+    // A newer response sequence can carry an older date. Set the ordering date before publication.
+    return ClerkIdentitySnapshot(
+      state: identity.state, deviceToken: identity.deviceToken, client: identity.client, serverDate: currentServerDate
+    )
   }
 
   private var resolvedDeviceToken: String? {

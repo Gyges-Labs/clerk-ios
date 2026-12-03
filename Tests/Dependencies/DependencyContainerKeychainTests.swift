@@ -38,6 +38,20 @@ struct DependencyContainerKeychainTests {
 
   @Test
   @MainActor
+  func containerPassesLegacyIdentityAppGroupToIdentityStorage() throws {
+    for (group, coordinated) in [(nil, false), ("   ", false), ("group.example", true)] as [(String?, Bool)] {
+      let container = try DependencyContainer(
+        publishableKey: testPublishableKey,
+        options: .init(keychainConfig: .init(service: "test", legacyIdentityAppGroup: group)),
+        runtimeScope: ClerkRuntimeScope(epoch: .initial),
+        persistentAdoptionEnabledOverride: false
+      )
+      #expect(container.identityKeychain.coordinatesLegacyIdentity == coordinated)
+    }
+  }
+
+  @Test
+  @MainActor
   func keychainStorageWithoutAccessGroupUsesSystemKeychain() throws {
     let container = try DependencyContainer(
       publishableKey: testPublishableKey,

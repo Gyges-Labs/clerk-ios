@@ -12,6 +12,8 @@ import Foundation
 /// This enum provides a single source of truth for all keychain keys used by the Clerk SDK,
 /// making it easier to maintain and iterate over all keys when needed (e.g., for clearing all data).
 enum ClerkKeychainKey: String, CaseIterable {
+  static let legacyIdentityItems: Set<ClerkKeychainKey> = [.cachedClient, .cachedClientServerDate, .clerkDeviceToken, .legacyIdentity]
+
   /// Key for cached client data.
   case cachedClient
 
@@ -68,4 +70,7 @@ enum ClerkKeychainKey: String, CaseIterable {
 
   /// Key for biometric credential metadata.
   case biometricCredentials = "trustedDeviceCredentials"
+
+  /// The revision of a completed write, or recovery data for a write to the historical identity items.
+  case legacyIdentity = "clerkLegacyIdentityV1"
 }

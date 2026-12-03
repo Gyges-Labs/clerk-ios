@@ -192,7 +192,8 @@ final class DependencyContainer: Dependencies {
   }
 
   private static func makeKeychainStorage(config: Clerk.Options.KeychainConfig) -> any KeychainStorage {
-    makeKeychainStorage(service: config.service, accessGroup: config.normalizedAccessGroup)
+    makeKeychainStorage(service: config.service, accessGroup: config.normalizedAccessGroup,
+                        legacyIdentityAppGroup: config.legacyIdentityAppGroup)
   }
 
   private static func makeKeychainStorages(
@@ -357,11 +358,13 @@ final class DependencyContainer: Dependencies {
 
   private static func makeKeychainStorage(
     service: String,
-    accessGroup: String?
+    accessGroup: String?,
+    legacyIdentityAppGroup: String? = nil
   ) -> any KeychainStorage {
     let legacyKeychain = SystemKeychain(
       service: service,
-      accessGroup: accessGroup
+      accessGroup: accessGroup,
+      legacyIdentityAppGroup: legacyIdentityAppGroup
     )
 
     #if os(macOS)
@@ -372,6 +375,7 @@ final class DependencyContainer: Dependencies {
     let dataProtectionKeychain = SystemKeychain(
       service: service,
       accessGroup: accessGroup,
+      legacyIdentityAppGroup: legacyIdentityAppGroup,
       useDataProtectionKeychain: true
     )
 

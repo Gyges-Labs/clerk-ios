@@ -49,7 +49,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func legacySignedOutPhonePayloadClearsLocalClient() throws {
+  func legacySignedOutPhonePayloadClearsLocalClient() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -65,7 +65,7 @@ struct WatchSyncPayloadTests {
       "clerkClientServerFetchDate": serverFetchDate.timeIntervalSince1970,
     ]))
 
-    apply(payload, from: .phone, to: clerk, keychain: keychain)
+    await apply(payload, from: .phone, to: clerk, keychain: keychain)
 
     #expect(clerk.client == nil)
     #expect(clerk.lastClientServerFetchDate == serverFetchDate)
@@ -73,7 +73,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func phonePayloadAppliesAuthoritativeClientAndWinsFirstDeviceTokenSync() throws {
+  func phonePayloadAppliesAuthoritativeClientAndWinsFirstDeviceTokenSync() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -90,7 +90,7 @@ struct WatchSyncPayloadTests {
       environment: .mock
     )
 
-    apply(payload, from: .phone, to: clerk, keychain: keychain)
+    await apply(payload, from: .phone, to: clerk, keychain: keychain)
 
     #expect(clerk.client?.id == "client-phone")
     #expect(clerk.client?.signIn?.id == "sign-in-phone")
@@ -99,7 +99,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func remoteDeviceTokenSetFencesStaleClientResponses() throws {
+  func remoteDeviceTokenSetFencesStaleClientResponses() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -118,7 +118,7 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    apply(payload, from: .phone, to: clerk, keychain: keychain)
+    await apply(payload, from: .phone, to: clerk, keychain: keychain)
     clerk.applyResponseClient(
       staleClient,
       responseSequence: 1,
@@ -321,7 +321,7 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    WatchConnectivityCoordinator().apply(payload, from: .watch, to: clerk)
+    await WatchConnectivityCoordinator().applyAndWait(payload, from: .watch, to: clerk)
     await Task.yield()
 
     #expect(try keychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue) == "phone-token")
@@ -483,7 +483,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func watchPayloadDoesNotRollBackNewerLocalStateOrFirstSyncDeviceToken() throws {
+  func watchPayloadDoesNotRollBackNewerLocalStateOrFirstSyncDeviceToken() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -501,7 +501,7 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    apply(payload, from: .watch, to: clerk, keychain: keychain)
+    await apply(payload, from: .watch, to: clerk, keychain: keychain)
 
     #expect(clerk.client?.id == "client-local")
     #expect(clerk.client?.signIn?.id == "sign-in-local")
@@ -509,7 +509,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func watchDeviceTokenSetDoesNotClearPhoneAuthBeforeClientReduction() throws {
+  func watchDeviceTokenSetDoesNotClearPhoneAuthBeforeClientReduction() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -533,7 +533,7 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    apply(payload, from: .watch, to: clerk, keychain: keychain)
+    await apply(payload, from: .watch, to: clerk, keychain: keychain)
 
     #expect(clerk.client?.id == phoneClient.id)
     #expect(clerk.client?.signIn?.id == phoneClient.signIn?.id)
@@ -543,7 +543,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func rejectedWatchDeviceTokenSetPreservesPhoneDeviceToken() throws {
+  func rejectedWatchDeviceTokenSetPreservesPhoneDeviceToken() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -568,7 +568,7 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    apply(payload, from: .watch, to: clerk, keychain: keychain)
+    await apply(payload, from: .watch, to: clerk, keychain: keychain)
 
     #expect(clerk.client?.id == phoneClient.id)
     #expect(clerk.client?.signIn?.id == phoneClient.signIn?.id)
@@ -578,7 +578,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func acceptedWatchClientSnapshotCarriesMatchingDeviceToken() throws {
+  func acceptedWatchClientSnapshotCarriesMatchingDeviceToken() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -599,7 +599,7 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    apply(payload, from: .watch, to: clerk, keychain: keychain)
+    await apply(payload, from: .watch, to: clerk, keychain: keychain)
 
     #expect(clerk.client?.id == watchClient.id)
     #expect(clerk.client?.signIn?.id == watchClient.signIn?.id)
@@ -612,7 +612,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func staleWatchClientSnapshotDoesNotCarryDeviceToken() throws {
+  func staleWatchClientSnapshotDoesNotCarryDeviceToken() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -632,7 +632,7 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    apply(payload, from: .watch, to: clerk, keychain: keychain)
+    await apply(payload, from: .watch, to: clerk, keychain: keychain)
 
     #expect(clerk.client == nil)
     #expect(clerk.lastClientServerFetchDate == phoneServerDate)
@@ -641,7 +641,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func watchPayloadSeedsPhoneWhenNoLocalClient() {
+  func watchPayloadSeedsPhoneWhenNoLocalClient() async {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -655,7 +655,7 @@ struct WatchSyncPayloadTests {
       environment: .mock
     )
 
-    apply(payload, from: .watch, to: clerk, keychain: keychain)
+    await apply(payload, from: .watch, to: clerk, keychain: keychain)
 
     #expect(clerk.client?.id == "client-watch")
     #expect(clerk.client?.signIn?.id == "sign-in-watch")
@@ -664,7 +664,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func watchPayloadNilClientDoesNotClearPhoneClient() {
+  func watchPayloadNilClientDoesNotClearPhoneClient() async {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -681,13 +681,13 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    apply(payload, from: .watch, to: clerk, keychain: keychain)
+    await apply(payload, from: .watch, to: clerk, keychain: keychain)
 
     #expect(clerk.client?.id == "client-local")
   }
 
   @Test
-  func clientSnapshotWithoutPairedTokenDoesNotReuseLocalToken() throws {
+  func clientSnapshotWithoutPairedTokenDoesNotReuseLocalToken() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -709,7 +709,7 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    apply(payload, from: .phone, to: clerk, keychain: keychain)
+    await apply(payload, from: .phone, to: clerk, keychain: keychain)
 
     #expect(clerk.client?.id == localClient.id)
     #expect(clerk.client?.signIn?.id == localClient.signIn?.id)
@@ -717,7 +717,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func changedTokenWithoutClientClearsOldClientBeforeRefresh() throws {
+  func changedTokenWithoutClientClearsOldClientBeforeRefresh() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -739,7 +739,7 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    WatchConnectivityCoordinator().apply(payload, from: .phone, to: clerk)
+    await WatchConnectivityCoordinator().applyAndWait(payload, from: .phone, to: clerk)
 
     #expect(try keychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue) == "new-token")
     #expect(clerk.client == nil)
@@ -828,7 +828,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func rejectedTokenUpdateSuppressesPairedClient() throws {
+  func rejectedTokenUpdateSuppressesPairedClient() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -856,14 +856,14 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    apply(payload, from: .phone, to: clerk, keychain: keychain)
+    await apply(payload, from: .phone, to: clerk, keychain: keychain)
 
     #expect(try keychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue) == "current-token")
     #expect(clerk.client?.id == currentClient.id)
   }
 
   @Test
-  func payloadWithoutDeviceTokenUpdateDoesNotClearStoredToken() throws {
+  func payloadWithoutDeviceTokenUpdateDoesNotClearStoredToken() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -879,13 +879,13 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    apply(payload, from: .watch, to: clerk, keychain: keychain)
+    await apply(payload, from: .watch, to: clerk, keychain: keychain)
 
     #expect(try keychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue) == "local-token")
   }
 
   @Test
-  func explicitDeviceTokenClearWinsOverStaleSet() throws {
+  func explicitDeviceTokenClearWinsOverStaleSet() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -895,14 +895,14 @@ struct WatchSyncPayloadTests {
       clientUpdate: .notIncluded,
       environment: nil
     )
-    apply(clearPayload, from: .phone, to: clerk, keychain: keychain)
+    await apply(clearPayload, from: .phone, to: clerk, keychain: keychain)
 
     let stalePayload = WatchSyncPayload(
       deviceTokenUpdate: .tokenSet(token: "stale-token", version: WatchSyncVersion(rawValue: 2)),
       clientUpdate: .notIncluded,
       environment: nil
     )
-    apply(stalePayload, from: .phone, to: clerk, keychain: keychain)
+    await apply(stalePayload, from: .phone, to: clerk, keychain: keychain)
 
     #expect(try keychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue) == nil)
     let metadata = try WatchSyncMetadataStore(keychain: keychain).load()
@@ -911,7 +911,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func explicitDeviceTokenClearWinsOverSameVersionNonAuthoritativeSet() throws {
+  func explicitDeviceTokenClearWinsOverSameVersionNonAuthoritativeSet() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -921,14 +921,14 @@ struct WatchSyncPayloadTests {
       clientUpdate: .notIncluded,
       environment: nil
     )
-    apply(clearPayload, from: .phone, to: clerk, keychain: keychain)
+    await apply(clearPayload, from: .phone, to: clerk, keychain: keychain)
 
     let sameVersionPayload = WatchSyncPayload(
       deviceTokenUpdate: .tokenSet(token: "stale-token", version: WatchSyncVersion(rawValue: 3)),
       clientUpdate: .notIncluded,
       environment: nil
     )
-    apply(sameVersionPayload, from: .watch, to: clerk, keychain: keychain)
+    await apply(sameVersionPayload, from: .watch, to: clerk, keychain: keychain)
 
     #expect(try keychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue) == nil)
     let metadata = try WatchSyncMetadataStore(keychain: keychain).load()
@@ -937,7 +937,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func explicitDeviceTokenClearWinsOverLegacyNonAuthoritativeSet() throws {
+  func explicitDeviceTokenClearWinsOverLegacyNonAuthoritativeSet() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -947,7 +947,7 @@ struct WatchSyncPayloadTests {
       clientUpdate: .notIncluded,
       environment: nil
     )
-    apply(clearPayload, from: .phone, to: clerk, keychain: keychain)
+    await apply(clearPayload, from: .phone, to: clerk, keychain: keychain)
 
     let legacyPayload = WatchSyncPayload(
       deviceToken: "stale-token",
@@ -955,7 +955,7 @@ struct WatchSyncPayloadTests {
       clientServerFetchDate: nil,
       environment: nil
     )
-    apply(legacyPayload, from: .watch, to: clerk, keychain: keychain)
+    await apply(legacyPayload, from: .watch, to: clerk, keychain: keychain)
 
     #expect(try keychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue) == nil)
     let metadata = try WatchSyncMetadataStore(keychain: keychain).load()
@@ -964,7 +964,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func staleAuthSnapshotDoesNotUndoNewerExplicitClear() {
+  func staleAuthSnapshotDoesNotUndoNewerExplicitClear() async {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -977,7 +977,7 @@ struct WatchSyncPayloadTests {
       ),
       environment: nil
     )
-    apply(clearPayload, from: .phone, to: clerk, keychain: keychain)
+    await apply(clearPayload, from: .phone, to: clerk, keychain: keychain)
 
     let stalePayload = WatchSyncPayload(
       deviceTokenUpdate: .notIncluded,
@@ -988,14 +988,14 @@ struct WatchSyncPayloadTests {
       ),
       environment: nil
     )
-    apply(stalePayload, from: .phone, to: clerk, keychain: keychain)
+    await apply(stalePayload, from: .phone, to: clerk, keychain: keychain)
 
     #expect(clerk.client == nil)
     #expect(clerk.lastClientServerFetchDate == Date(timeIntervalSince1970: 200))
   }
 
   @Test
-  func legacyAuthSnapshotDoesNotUndoVersionedExplicitClear() {
+  func legacyAuthSnapshotDoesNotUndoVersionedExplicitClear() async {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -1008,7 +1008,7 @@ struct WatchSyncPayloadTests {
       ),
       environment: nil
     )
-    apply(clearPayload, from: .phone, to: clerk, keychain: keychain)
+    await apply(clearPayload, from: .phone, to: clerk, keychain: keychain)
 
     let legacyPayload = WatchSyncPayload(
       deviceToken: nil,
@@ -1016,7 +1016,7 @@ struct WatchSyncPayloadTests {
       clientServerFetchDate: Date(timeIntervalSince1970: 300),
       environment: nil
     )
-    apply(legacyPayload, from: .phone, to: clerk, keychain: keychain)
+    await apply(legacyPayload, from: .phone, to: clerk, keychain: keychain)
 
     #expect(clerk.client == nil)
     #expect(clerk.lastClientServerFetchDate == Date(timeIntervalSince1970: 200))
@@ -1059,7 +1059,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func legacyVersionlessPayloadAppliesAfterStateWithoutVersionMigratesToInitial() throws {
+  func legacyVersionlessPayloadAppliesAfterStateWithoutVersionMigratesToInitial() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -1075,7 +1075,7 @@ struct WatchSyncPayloadTests {
       "clerkClientServerFetchDate": serverFetchDate.timeIntervalSince1970,
     ]))
 
-    apply(payload, from: .phone, to: clerk, keychain: keychain)
+    await apply(payload, from: .phone, to: clerk, keychain: keychain)
 
     let metadata = try WatchSyncMetadataStore(keychain: keychain).load()
     #expect(try keychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue) == "legacy-token")
@@ -1106,7 +1106,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func tokenWriteFailureSuppressesPairedClient() {
+  func tokenWriteFailureSuppressesPairedClient() async {
     configureClerkForTesting()
     let clerk = Clerk()
     let previousClient = client(id: "previous", updatedAt: 100)
@@ -1128,14 +1128,14 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    WatchConnectivityCoordinator().apply(payload, from: .phone, to: clerk)
+    await WatchConnectivityCoordinator().applyAndWait(payload, from: .phone, to: clerk)
 
     #expect(clerk.client?.id == previousClient.id)
     #expect(clerk.lastClientServerFetchDate == Date(timeIntervalSince1970: 50))
   }
 
   @Test
-  func metadataReadFailureRejectsPairedIdentityUpdate() {
+  func metadataReadFailureRejectsPairedIdentityUpdate() async {
     configureClerkForTesting()
     let clerk = Clerk()
     let previousClient = client(id: "previous", updatedAt: 100)
@@ -1155,7 +1155,7 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    WatchConnectivityCoordinator().apply(payload, from: .phone, to: clerk)
+    await WatchConnectivityCoordinator().applyAndWait(payload, from: .phone, to: clerk)
 
     #expect(clerk.client?.id == previousClient.id)
   }
@@ -1387,7 +1387,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func pendingMetadataWatermarkRejectsRollbackAfterFinalWriteFailure() throws {
+  func pendingMetadataWatermarkRejectsRollbackAfterFinalWriteFailure() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let metadataKeychain = PromotionFailingKeychain()
@@ -1412,7 +1412,7 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    WatchConnectivityCoordinator().apply(accepted, from: .phone, to: clerk)
+    await WatchConnectivityCoordinator().applyAndWait(accepted, from: .phone, to: clerk)
 
     var metadata = try WatchSyncMetadataStore(keychain: metadataKeychain).load()
     #expect(clerk.client?.id == "version-3-client")
@@ -1432,7 +1432,7 @@ struct WatchSyncPayloadTests {
       ),
       environment: nil
     )
-    WatchConnectivityCoordinator().apply(stale, from: .phone, to: clerk)
+    await WatchConnectivityCoordinator().applyAndWait(stale, from: .phone, to: clerk)
 
     #expect(clerk.client?.id == "version-3-client")
     #expect(try identityKeychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue) == "version-3-token")
@@ -1449,13 +1449,13 @@ struct WatchSyncPayloadTests {
       ),
       environment: nil
     )
-    WatchConnectivityCoordinator().apply(conflictingSameVersion, from: .phone, to: clerk)
+    await WatchConnectivityCoordinator().applyAndWait(conflictingSameVersion, from: .phone, to: clerk)
 
     #expect(clerk.client?.id == "version-3-client")
     #expect(try identityKeychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue) == "version-3-token")
 
     metadataKeychain.failWrites = false
-    WatchConnectivityCoordinator().apply(accepted, from: .phone, to: clerk)
+    await WatchConnectivityCoordinator().applyAndWait(accepted, from: .phone, to: clerk)
 
     metadata = try WatchSyncMetadataStore(keychain: metadataKeychain).load()
     #expect(metadata.authVersion == 3)
@@ -1522,7 +1522,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func versionlessAuthoritativeAuthPayloadCannotOverrideAcceptedVersionZero() throws {
+  func versionlessAuthoritativeAuthPayloadCannotOverrideAcceptedVersionZero() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -1552,14 +1552,14 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    WatchConnectivityCoordinator().apply(payload, from: .phone, to: clerk)
+    await WatchConnectivityCoordinator().applyAndWait(payload, from: .phone, to: clerk)
 
     #expect(clerk.client?.id == currentClient.id)
     #expect(try WatchSyncMetadataStore(keychain: keychain).load().authVersion == 0)
   }
 
   @Test
-  func acceptedAuthoritativeVersionIsIdempotentButRejectsDifferentPayload() throws {
+  func acceptedAuthoritativeVersionIsIdempotentButRejectsDifferentPayload() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -1585,6 +1585,7 @@ struct WatchSyncPayloadTests {
     coordinator.apply(accepted, from: .phone, to: clerk)
     coordinator.apply(accepted, from: .phone, to: clerk)
 
+    await coordinator.waitForIdentityPublications()
     var metadata = try WatchSyncMetadataStore(keychain: keychain).load()
     #expect(metadata.deviceTokenFingerprint != nil)
     #expect(metadata.authFingerprint != nil)
@@ -1603,6 +1604,7 @@ struct WatchSyncPayloadTests {
     )
     coordinator.apply(conflicting, from: .phone, to: clerk)
 
+    await coordinator.waitForIdentityPublications()
     metadata = try WatchSyncMetadataStore(keychain: keychain).load()
     #expect(try keychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue) == "accepted-token")
     #expect(clerk.client?.id == "accepted-client")
@@ -1611,7 +1613,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func authoritativePhonePayloadResetsStaleUnknownWatchWatermark() throws {
+  func authoritativePhonePayloadResetsStaleUnknownWatchWatermark() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -1641,7 +1643,7 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    apply(phonePayload, from: .phone, to: clerk, keychain: keychain)
+    await apply(phonePayload, from: .phone, to: clerk, keychain: keychain)
 
     let metadata = try WatchSyncMetadataStore(keychain: keychain).load()
     #expect(try keychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue) == "phone-token")
@@ -1654,7 +1656,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func authoritativePhonePayloadCanResetOnlyStaleTokenWatermark() throws {
+  func authoritativePhonePayloadCanResetOnlyStaleTokenWatermark() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -1689,7 +1691,7 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    apply(phonePayload, from: .phone, to: clerk, keychain: keychain)
+    await apply(phonePayload, from: .phone, to: clerk, keychain: keychain)
 
     let metadata = try WatchSyncMetadataStore(keychain: keychain).load()
     #expect(try keychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue) == "phone-token")
@@ -1702,7 +1704,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func lowerAuthoritativePhonePayloadCannotRollbackAcceptedPhoneWatermark() throws {
+  func lowerAuthoritativePhonePayloadCannotRollbackAcceptedPhoneWatermark() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -1718,7 +1720,7 @@ struct WatchSyncPayloadTests {
       ),
       environment: nil
     )
-    apply(accepted, from: .phone, to: clerk, keychain: keychain)
+    await apply(accepted, from: .phone, to: clerk, keychain: keychain)
     let stale = WatchSyncPayload(
       deviceTokenUpdate: .tokenSet(
         token: "stale-token",
@@ -1732,7 +1734,7 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    apply(stale, from: .phone, to: clerk, keychain: keychain)
+    await apply(stale, from: .phone, to: clerk, keychain: keychain)
 
     let metadata = try WatchSyncMetadataStore(keychain: keychain).load()
     #expect(try keychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue) == "accepted-token")
@@ -1744,7 +1746,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func lowerAuthoritativePhonePayloadCannotResetClearTombstone() throws {
+  func lowerAuthoritativePhonePayloadCannotResetClearTombstone() async throws {
     let tombstoneSources: [WatchSyncSource?] = [nil, .watch]
 
     for tombstoneSource in tombstoneSources {
@@ -1777,7 +1779,7 @@ struct WatchSyncPayloadTests {
         environment: nil
       )
 
-      apply(stalePhonePayload, from: .phone, to: clerk, keychain: keychain)
+      await apply(stalePhonePayload, from: .phone, to: clerk, keychain: keychain)
 
       let metadata = try WatchSyncMetadataStore(keychain: keychain).load()
       #expect(try keychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue) == nil)
@@ -1792,7 +1794,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func acceptedMetadataCannotReplayAfterDurableIdentityWasCleared() throws {
+  func acceptedMetadataCannotReplayAfterDurableIdentityWasCleared() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -1827,7 +1829,7 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    WatchConnectivityCoordinator().apply(stalePayload, from: .phone, to: clerk)
+    await WatchConnectivityCoordinator().applyAndWait(stalePayload, from: .phone, to: clerk)
 
     #expect(try keychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue) == nil)
     #expect(clerk.client == nil)
@@ -1896,7 +1898,7 @@ struct WatchSyncPayloadTests {
   }
 
   @Test
-  func corruptedMetadataRejectsPairedIdentityUpdate() throws {
+  func corruptedMetadataRejectsPairedIdentityUpdate() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -1913,13 +1915,13 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    apply(payload, from: .phone, to: clerk, keychain: keychain)
+    await apply(payload, from: .phone, to: clerk, keychain: keychain)
 
     #expect(clerk.client?.id == previousClient.id)
   }
 
   @Test
-  func acceptedPayloadWithoutServerDatePreservesPreviousDate() throws {
+  func acceptedPayloadWithoutServerDatePreservesPreviousDate() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -1935,14 +1937,18 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    apply(payload, from: .phone, to: clerk, keychain: keychain)
+    await apply(payload, from: .phone, to: clerk, keychain: keychain)
 
     #expect(clerk.client?.id == "new-client")
     #expect(clerk.lastClientServerFetchDate == Date(timeIntervalSince1970: 100))
+    #expect(try LegacyIdentityItems.load(from: keychain).decodedDate == clerk.lastClientServerFetchDate)
+    let metadata = try WatchSyncMetadataStore(keychain: keychain).load()
+    let replay = try WatchSyncPayload(clerk: clerk, metadata: metadata, authGeneration: WatchSyncVersion(rawValue: 1))
+    #expect(replay.clientUpdate == payload.clientUpdate)
   }
 
   @Test
-  func tokenClearPairedWithActiveClientIsRejectedAsOneTransition() throws {
+  func tokenClearPairedWithActiveClientIsRejectedAsOneTransition() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -1959,7 +1965,7 @@ struct WatchSyncPayloadTests {
       environment: nil
     )
 
-    apply(payload, from: .phone, to: clerk, keychain: keychain)
+    await apply(payload, from: .phone, to: clerk, keychain: keychain)
 
     #expect(clerk.client?.id == previousClient.id)
     #expect(try keychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue) == "old-token")
@@ -1983,13 +1989,21 @@ struct WatchSyncPayloadTests {
     from source: WatchSyncSource,
     to clerk: Clerk,
     keychain: InMemoryKeychain
-  ) {
+  ) async {
     clerk.dependencies = MockDependencyContainer(
       apiClient: clerk.dependencies.apiClient,
       keychain: keychain,
-      telemetryCollector: clerk.dependencies.telemetryCollector
+      telemetryCollector: clerk.dependencies.telemetryCollector,
+      clientService: MockClientService(get: { nil })
     )
-    WatchConnectivityCoordinator().apply(payload, from: source, to: clerk)
+    await WatchConnectivityCoordinator().applyAndWait(payload, from: source, to: clerk)
+  }
+}
+
+extension WatchConnectivityCoordinator {
+  fileprivate func applyAndWait(_ payload: WatchSyncPayload, from source: WatchSyncSource, to clerk: Clerk) async {
+    apply(payload, from: source, to: clerk)
+    await waitForIdentityPublications()
   }
 }
 

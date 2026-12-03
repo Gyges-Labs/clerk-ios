@@ -186,4 +186,5 @@ struct APIResponse<Value: Sendable> {
   let requestSequence: Int?
   let serverDate: Date?
   let deferredClientSyncMetadata: ClientSyncResponseMetadata?
+  let didProcessClientSync: Bool
 }

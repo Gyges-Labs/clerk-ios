@@ -15,6 +15,35 @@ import Testing
 @Suite(.serialized)
 struct SystemKeychainTests {
   @Test
+  func appGroupWritesReleaseTheirFileLockOnError() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let file = directory.appendingPathComponent("identity.lock")
+    enum Expected: Error { case stop }
+    do {
+      try SystemKeychain.withLegacyIdentityFileLock(at: file) {
+        #expect(throws: LegacyIdentityStorageError.self) {
+          try SystemKeychain.withLegacyIdentityFileLock(at: file) { Issue.record("Two writers acquired the same file") }
+        }
+        throw Expected.stop
+      }
+      Issue.record("The writer's error was lost")
+    } catch Expected.stop {}
+    try SystemKeychain.withLegacyIdentityFileLock(at: file) {}
+    #expect(FileManager.default.fileExists(atPath: file.path))
+    #expect(!SystemKeychain(service: "test", accessGroup: "team.keychain-only").coordinatesLegacyIdentity)
+    #expect(SystemKeychain(service: "test", accessGroup: "team.keychain", legacyIdentityAppGroup: "group.test").coordinatesLegacyIdentity)
+  }
+
+  @Test
+  func inaccessibleLegacyAppGroupExplainsTheRequiredEntitlement() {
+    let error = LegacyIdentityStorageError.inaccessibleAppGroup as NSError
+    #expect(error.localizedDescription.contains("App Group"))
+    #expect(error.localizedFailureReason?.contains("legacyIdentityAppGroup") == true)
+  }
+
+  @Test
   func setAndGetData() throws {
     let keychain = InMemoryKeychain()
 

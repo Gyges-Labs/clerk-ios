@@ -68,9 +68,11 @@ public final class Clerk {
       }
 
       if let client {
-        cacheManager?.saveClient(client, serverFetchDate: lastClientServerFetchDate)
+        if !identityController.isInstallingPersistedClient {
+          cacheManager?.saveClient(client, serverFetchDate: lastClientServerFetchDate)
+        }
         dependencies.sessionStatusLogger.logPendingSessionStatusIfNeeded(previousClient: oldValue, currentClient: client)
-      } else {
+      } else if !identityController.isInstallingPersistedClient {
         cacheManager?.deleteClient(serverFetchDate: lastClientServerFetchDate)
       }
 
@@ -743,9 +745,11 @@ extension Clerk {
     let response = try await dependencies.clientService.getResponse(skipClientId: skipClientId)
     try Task.checkCancellation()
     try runtime.validateStableRuntime()
+    // The default middleware has already accepted or declined this exact response.
+    if response.didProcessClientSync { return client }
     switch response.update {
     case .client(let responseClient):
-      identityController.applyDecodedClientFallback(
+      try await identityController.applyDecodedClientFallback(
         responseClient,
         responseSequence: response.requestSequence,
         serverDate: response.serverDate,

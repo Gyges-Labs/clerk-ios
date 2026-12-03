@@ -40,13 +40,70 @@ enum KeychainError: Error, LocalizedError {
 
 /// Lightweight interface describing the operations the Clerk SDK needs from a keychain.
 protocol KeychainStorage: Sendable {
+  var coordinatesLegacyIdentity: Bool { get }
+  func withLegacyIdentityWrite<T>(_ body: () throws -> T) throws -> T
   func set(_ data: Data, forKey key: String) throws
   func data(forKey key: String) throws -> Data?
   func deleteItem(forKey key: String) throws
   func hasItem(forKey key: String) throws -> Bool
 }
 
+enum LegacyIdentityStorageError: LocalizedError {
+  case writeInProgress
+  case requestIdentityChanged
+  case inaccessibleAppGroup
+
+  var errorDescription: String? {
+    switch self {
+    case .writeInProgress: "Another process is still updating Clerk's saved identity."
+    case .requestIdentityChanged: "The saved identity changed before this operation could complete."
+    case .inaccessibleAppGroup: "Clerk cannot access the configured App Group."
+    }
+  }
+
+  var failureReason: String? {
+    guard case .inaccessibleAppGroup = self else { return nil }
+    return "Enable App Groups for each participating target and match legacyIdentityAppGroup to a signed App Group entitlement."
+  }
+}
+
+/// Wait only for contention. Each attempt must acquire the lock before mutating storage.
+func withAvailableLegacyIdentity<T>(
+  isolation _: isolated (any Actor)? = #isolation, _ operation: () throws -> T
+) async throws -> T {
+  let clock = ContinuousClock()
+  let deadline = clock.now.advanced(by: .seconds(5))
+  while true {
+    try Task.checkCancellation()
+    do { return try operation() } catch LegacyIdentityStorageError.writeInProgress {
+      guard clock.now < deadline else { throw LegacyIdentityStorageError.writeInProgress }
+      try await clock.sleep(until: min(deadline, clock.now.advanced(by: .milliseconds(25))))
+    }
+  }
+}
+
+private final class LocalLegacyWriters: @unchecked Sendable {
+  static let shared = LocalLegacyWriters()
+  let lock = NSLock()
+  var active = Set<ObjectIdentifier>()
+}
+
 extension KeychainStorage {
+  /// In-memory and injected stores are process-local. SystemKeychain defines the on-device contract.
+  var coordinatesLegacyIdentity: Bool {
+    true
+  }
+
+  func withLegacyIdentityWrite<T>(_ body: () throws -> T) throws -> T {
+    let writers = LocalLegacyWriters.shared
+    let scope = type(of: self) is AnyClass ? ObjectIdentifier(self as AnyObject) : ObjectIdentifier(Self.self)
+    guard writers.lock.withLock({ writers.active.insert(scope).inserted }) else {
+      throw LegacyIdentityStorageError.writeInProgress
+    }
+    defer { _ = writers.lock.withLock { writers.active.remove(scope) } }
+    return try body()
+  }
+
   func set(_ value: String, forKey key: String) throws {
     try set(Data(value.utf8), forKey: key)
   }

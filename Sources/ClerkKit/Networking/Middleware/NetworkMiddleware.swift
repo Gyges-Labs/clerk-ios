@@ -45,6 +45,10 @@ struct NetworkingPipeline {
     self.retryMiddleware = retryMiddleware
   }
 
+  var includesClientSyncResponseMiddleware: Bool {
+    responseMiddleware.contains { $0 is ClerkClientSyncResponseMiddleware }
+  }
+
   func prepare(_ request: inout URLRequest) async throws {
     try await prepareClerkRequest(&request)
     try await prepareCustomRequest(&request)

@@ -64,33 +64,14 @@ private actor CachePersistenceWorker {
     self.atomicIdentityStore = atomicIdentityStore
   }
 
-  func saveClient(_ client: Client, serverFetchDate: Date?) {
+  func saveClient(_ client: Client, serverFetchDate: Date?) async {
     guard atomicIdentityStore == nil else { return }
     do {
-      let clientData = try JSONEncoder.clerkEncoder.encode(client)
-      try identityKeychain.set(clientData, forKey: ClerkKeychainKey.cachedClient.rawValue)
-      if let serverFetchDate {
-        saveServerFetchDate(serverFetchDate)
-      } else {
-        try identityKeychain.deleteItem(forKey: ClerkKeychainKey.cachedClientServerDate.rawValue)
-      }
+      try await LegacyIdentityStorage.shared.cacheClient(client, serverDate: serverFetchDate, in: identityKeychain)
     } catch {
       ClerkLogger.logError(
         error,
         message: "Failed to save client to keychain. This is non-critical but may affect offline functionality."
-      )
-    }
-  }
-
-  func saveServerFetchDate(_ date: Date) {
-    guard atomicIdentityStore == nil else { return }
-    do {
-      let dateString = String(date.timeIntervalSince1970)
-      try identityKeychain.set(dateString, forKey: ClerkKeychainKey.cachedClientServerDate.rawValue)
-    } catch {
-      ClerkLogger.logError(
-        error,
-        message: "Failed to save server fetch date to keychain. This is non-critical."
       )
     }
   }
@@ -107,15 +88,10 @@ private actor CachePersistenceWorker {
     }
   }
 
-  func deleteClient(serverFetchDate: Date?) {
+  func deleteClient(serverFetchDate: Date?) async {
     guard atomicIdentityStore == nil else { return }
     do {
-      try identityKeychain.deleteItem(forKey: ClerkKeychainKey.cachedClient.rawValue)
-      if let serverFetchDate {
-        saveServerFetchDate(serverFetchDate)
-      } else {
-        try identityKeychain.deleteItem(forKey: ClerkKeychainKey.cachedClientServerDate.rawValue)
-      }
+      try await LegacyIdentityStorage.shared.cacheClient(nil, serverDate: serverFetchDate, in: identityKeychain)
     } catch {
       ClerkLogger.logError(
         error,
@@ -237,8 +213,9 @@ final class CacheManager {
   func loadProvisionalLegacyClientForPresentation() {
     do {
       for keychain in provisionalClientKeychains {
-        guard try loadDeviceTokenFromKeychain(keychain) != nil else { continue }
-        guard let cachedClient = try loadClientFromKeychain(keychain) else { continue }
+        let items = try LegacyIdentityItems.load(from: keychain)
+        guard items.token.flatMap({ String(data: $0, encoding: .utf8) }).nilIfEmpty != nil,
+              let cachedClient = try items.decodedClient else { continue }
         coordinator?.setProvisionalClientIfNeeded(cachedClient)
         return
       }
@@ -263,11 +240,12 @@ final class CacheManager {
         return
       }
 
-      let serverFetchDate = try loadClientServerFetchDateFromKeychain(identityKeychain)
+      let items = try LegacyIdentityItems.load(from: identityKeychain)
+      let serverFetchDate = items.decodedDate
 
       guard let coordinator else { return }
 
-      if let cachedClient = try loadClientFromKeychain(identityKeychain) {
+      if let cachedClient = try items.decodedClient {
         // Only set cached client if we don't already have one
         // This prevents overwriting fresh data during load()
         coordinator.setClientIfNeeded(cachedClient, serverFetchDate: serverFetchDate)
@@ -320,13 +298,6 @@ final class CacheManager {
     }
   }
 
-  /// Persists the server fetch date without re-saving the client.
-  func saveServerFetchDate(_ date: Date) {
-    enqueuePersistence { worker in
-      await worker.saveServerFetchDate(date)
-    }
-  }
-
   /// Saves environment data to keychain.
   ///
   /// - Parameter environment: The environment to save.
@@ -363,7 +334,7 @@ final class CacheManager {
     persistenceState.freeze()
   }
 
-  func drainFrozenPersistence() async {
+  func waitForPendingPersistence() async {
     await pendingPersistenceTask?.value
   }
 
@@ -372,37 +343,6 @@ final class CacheManager {
   }
 
   // MARK: - Private Keychain Operations
-
-  /// Loads a valid device token from keychain.
-  private func loadDeviceTokenFromKeychain(_ keychain: any KeychainStorage) throws -> String? {
-    guard let token = try keychain.string(
-      forKey: ClerkKeychainKey.clerkDeviceToken.rawValue
-    )?.trimmingCharacters(in: .whitespacesAndNewlines),
-      !token.isEmpty
-    else {
-      return nil
-    }
-    return token
-  }
-
-  /// Loads client data from keychain.
-  private func loadClientFromKeychain(_ keychain: any KeychainStorage) throws -> Client? {
-    guard let clientData = try keychain.data(forKey: ClerkKeychainKey.cachedClient.rawValue) else {
-      return nil
-    }
-    let decoder = JSONDecoder.clerkDecoder
-    return try decoder.decode(Client.self, from: clientData)
-  }
-
-  /// Loads the server fetch date persisted alongside the cached client.
-  private func loadClientServerFetchDateFromKeychain(_ keychain: any KeychainStorage) throws -> Date? {
-    guard let dateString = try keychain.string(forKey: ClerkKeychainKey.cachedClientServerDate.rawValue),
-          let timeInterval = TimeInterval(dateString)
-    else {
-      return nil
-    }
-    return Date(timeIntervalSince1970: timeInterval)
-  }
 
   /// Loads environment data from keychain.
   private func loadEnvironmentFromKeychain() throws -> Clerk.Environment? {
