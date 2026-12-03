@@ -216,8 +216,8 @@ actor LegacyIdentityStorage {
   func persist(
     _ identity: ClerkIdentitySnapshot, updateClient: Bool, in keychain: any KeychainStorage,
     tokenRequirement: TokenRequirement = .any
-  ) throws -> Bool {
-    try update(in: keychain) { items in
+  ) async throws -> Bool {
+    try await update(in: keychain) { items in
       let previous = items.token.flatMap { String(data: $0, encoding: .utf8) }.nilIfEmpty
       if case .matching(let expected) = tokenRequirement, previous != expected.nilIfEmpty {
         throw LegacyIdentityStorageError.requestIdentityChanged
@@ -232,15 +232,15 @@ actor LegacyIdentityStorage {
     }
   }
 
-  func cacheClient(_ client: Client?, serverDate: Date?, in keychain: any KeychainStorage) throws {
-    try update(in: keychain) { items in
+  func cacheClient(_ client: Client?, serverDate: Date?, in keychain: any KeychainStorage) async throws {
+    try await update(in: keychain) { items in
       try items.setClient(client)
       items.setDate(serverDate)
     }
   }
 
-  private func update<T>(in keychain: any KeychainStorage, _ change: (inout LegacyIdentityItems) throws -> T) throws -> T {
-    let observed = try LegacyIdentityItems.read(in: keychain)
+  private func update<T>(in keychain: any KeychainStorage, _ change: (inout LegacyIdentityItems) throws -> T) async throws -> T {
+    let observed = try await withAvailableLegacyIdentity { try LegacyIdentityItems.read(in: keychain) }
     let previous = observed.identity
     var proposed = previous
     let result = try change(&proposed)
@@ -256,13 +256,15 @@ actor LegacyIdentityStorage {
       try proposed.writeLegacyItems(in: keychain, replacing: observed.stored)
       return result
     }
-    do {
-      return try keychain.withLegacyIdentityWrite {
-        try updateExclusively(in: keychain, expectedToken: previous.token, change)
+    return try await withAvailableLegacyIdentity {
+      do {
+        return try keychain.withLegacyIdentityWrite {
+          try updateExclusively(in: keychain, expectedToken: previous.token, change)
+        }
+      } catch LegacyIdentityStorageError.writeInProgress where unchanged {
+        // The other writer is responsible for completing this unchanged transition.
+        return result
       }
-    } catch LegacyIdentityStorageError.writeInProgress where unchanged {
-      // Another process is still publishing the transition we just observed.
-      return result
     }
   }
 

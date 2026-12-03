@@ -37,6 +37,13 @@ struct SystemKeychainTests {
   }
 
   @Test
+  func inaccessibleLegacyAppGroupExplainsTheRequiredEntitlement() {
+    let error = LegacyIdentityStorageError.inaccessibleAppGroup as NSError
+    #expect(error.localizedDescription.contains("App Group"))
+    #expect(error.localizedFailureReason?.contains("legacyIdentityAppGroup") == true)
+  }
+
+  @Test
   func setAndGetData() throws {
     let keychain = InMemoryKeychain()
 

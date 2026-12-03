@@ -280,7 +280,8 @@ extension Clerk {
     _ = deleteKeychainItems(
       legacySharedCredentialKeys,
       in: dependencies.keychain,
-      configuration: loggingConfiguration
+      configuration: loggingConfiguration,
+      onContention: { _ in }
     )
     let clearOperation = deferredKeychainClearOperation(
       clerk: clerk,
@@ -323,39 +324,21 @@ extension Clerk {
         || !failedOperations.contains(.deleteAtomicIdentity)
 
       await cacheManager?.waitForPendingPersistence()
-      attemptKeychainClear(
-        .clearAppLocalKeychain,
-        recording: &failedOperations,
-        configuration: loggingConfiguration
-      ) {
-        try clearAllKeychainItemsStrictly(
-          in: dependencies.appLocalKeychain,
-          preserving: preservedKeys,
-          configuration: loggingConfiguration
+      do {
+        try await clearAllKeychainItemsStrictly(
+          in: dependencies.appLocalKeychain, preserving: preservedKeys, configuration: loggingConfiguration
         )
-      }
-      attemptKeychainClear(
-        .clearIdentityKeychain,
-        recording: &failedOperations,
-        configuration: loggingConfiguration
-      ) {
-        try clearAllKeychainItemsStrictly(
-          in: dependencies.identityKeychain,
-          preserving: preservedKeys,
-          configuration: loggingConfiguration
+      } catch { failedOperations.append(.clearAppLocalKeychain) }
+      do {
+        try await clearAllKeychainItemsStrictly(
+          in: dependencies.identityKeychain, preserving: preservedKeys, configuration: loggingConfiguration
         )
-      }
-      attemptKeychainClear(
-        .clearLegacySharedCredentials,
-        recording: &failedOperations,
-        configuration: loggingConfiguration
-      ) {
-        try clearKeychainItemsStrictly(
-          legacySharedCredentialKeys,
-          in: dependencies.keychain,
-          configuration: loggingConfiguration
+      } catch { failedOperations.append(.clearIdentityKeychain) }
+      do {
+        try await clearKeychainItemsStrictly(
+          legacySharedCredentialKeys, in: dependencies.keychain, configuration: loggingConfiguration
         )
-      }
+      } catch { failedOperations.append(.clearLegacySharedCredentials) }
 
       if let localIdentityIO = dependencies.atomicIdentityIO {
         do {
@@ -519,9 +502,10 @@ extension Clerk {
     let keys = ClerkKeychainKey.allCases.filter {
       !preservedKeys.contains($0) && ($0 != .biometricCredentials || !biometricCredentialDeletionFailed)
     }
-    _ = deleteKeychainItems(keys, in: keychain, configuration: configuration) {
-      "Failed to delete keychain item '\($0.rawValue)'. This is non-critical."
-    }
+    _ = deleteKeychainItems(
+      keys, in: keychain, configuration: configuration, onContention: { _ in },
+      failureMessage: { "Failed to delete keychain item '\($0.rawValue)'. This is non-critical." }
+    )
   }
 
   @MainActor
@@ -529,8 +513,9 @@ extension Clerk {
     _ keys: [ClerkKeychainKey],
     in keychain: any KeychainStorage,
     configuration: ClerkLogger.Configuration?,
+    onContention: (LegacyIdentityStorageError) throws -> Void,
     failureMessage: (ClerkKeychainKey) -> String = { "Failed to delete legacy shared Keychain item '\($0.rawValue)'." }
-  ) -> [ClerkKeychainKey] {
+  ) rethrows -> [ClerkKeychainKey] {
     var failed: [ClerkKeychainKey] = []
     func remove(_ keys: [ClerkKeychainKey]) {
       for key in keys {
@@ -546,6 +531,7 @@ extension Clerk {
     if !identity.isEmpty {
       do { try keychain.withLegacyIdentityWrite { remove(identity) } }
       catch {
+        if case LegacyIdentityStorageError.writeInProgress = error { try onContention(.writeInProgress) }
         failed.append(contentsOf: identity)
         ClerkLogger.logError(error, message: "Unable to acquire the legacy identity for clearing.", configuration: configuration)
       }
@@ -559,8 +545,10 @@ extension Clerk {
     _ keys: [ClerkKeychainKey],
     in keychain: any KeychainStorage,
     configuration: ClerkLogger.Configuration? = nil
-  ) throws {
-    let failed = deleteKeychainItems(keys, in: keychain, configuration: configuration)
+  ) async throws {
+    let failed = try await withAvailableLegacyIdentity {
+      try deleteKeychainItems(keys, in: keychain, configuration: configuration, onContention: { throw $0 })
+    }
     guard failed.isEmpty else {
       throw KeychainClearError(failedOperations: failed.map { .keychainItem($0.rawValue) })
     }
@@ -571,7 +559,7 @@ extension Clerk {
     in keychain: any KeychainStorage,
     preserving preservedKeys: Set<ClerkKeychainKey> = [.sharedSessionSyncAdopted],
     configuration: ClerkLogger.Configuration? = nil
-  ) throws {
+  ) async throws {
     var failures: [String] = []
     var biometricCredentialDeletionFailed = false
 
@@ -591,8 +579,11 @@ extension Clerk {
     let keys = ClerkKeychainKey.allCases.filter {
       !preservedKeys.contains($0) && ($0 != .biometricCredentials || !biometricCredentialDeletionFailed)
     }
-    let failedKeys = deleteKeychainItems(keys, in: keychain, configuration: configuration) {
-      "Failed to delete keychain item '\($0.rawValue)' during Clerk reconfiguration."
+    let failedKeys = try await withAvailableLegacyIdentity {
+      try deleteKeychainItems(
+        keys, in: keychain, configuration: configuration, onContention: { throw $0 },
+        failureMessage: { "Failed to delete keychain item '\($0.rawValue)' during Clerk reconfiguration." }
+      )
     }
     failures += failedKeys.map(\.rawValue)
 
@@ -622,17 +613,17 @@ extension Clerk {
       try await SharedSessionOwnerSlotCleanup.deleteIfConfigured(in: dependencies)
     }
 
-    try clearAllKeychainItemsStrictly(
+    try await clearAllKeychainItemsStrictly(
       in: dependencies.appLocalKeychain,
       preserving: preservedKeys,
       configuration: loggingConfiguration
     )
-    try clearAllKeychainItemsStrictly(
+    try await clearAllKeychainItemsStrictly(
       in: dependencies.identityKeychain,
       preserving: preservedKeys,
       configuration: loggingConfiguration
     )
-    try clearKeychainItemsStrictly(
+    try await clearKeychainItemsStrictly(
       legacySharedCredentialKeys,
       in: dependencies.keychain,
       configuration: loggingConfiguration

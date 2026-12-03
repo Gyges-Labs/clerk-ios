@@ -1130,13 +1130,13 @@ struct ClerkTests {
   }
 
   @Test
-  func clearAllKeychainItemsStrictlyPreservesBiometricCredentialMetadataWhenCredentialCleanupFails() throws {
+  func clearAllKeychainItemsStrictlyPreservesBiometricCredentialMetadataWhenCredentialCleanupFails() async throws {
     let keychain = DataFailingKeychain(failingKey: ClerkKeychainKey.biometricCredentials.rawValue)
     try keychain.set("test-client-data", forKey: ClerkKeychainKey.cachedClient.rawValue)
     try keychain.set(Data("[{}]".utf8), forKey: ClerkKeychainKey.biometricCredentials.rawValue)
 
-    #expect(throws: ClerkClientError.self) {
-      try Clerk.clearAllKeychainItemsStrictly(in: keychain)
+    await #expect(throws: ClerkClientError.self) {
+      try await Clerk.clearAllKeychainItemsStrictly(in: keychain)
     }
     #expect(try keychain.hasItem(forKey: ClerkKeychainKey.cachedClient.rawValue) == false)
     #expect(try keychain.hasItem(forKey: ClerkKeychainKey.biometricCredentials.rawValue) == true)

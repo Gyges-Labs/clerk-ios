@@ -32,7 +32,8 @@ extension Clerk {
       ) {
         self.service = service
         self.accessGroup = accessGroup
-        self.legacyIdentityAppGroup = legacyIdentityAppGroup
+        let group = legacyIdentityAppGroup?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.legacyIdentityAppGroup = group?.isEmpty == false ? group : nil
       }
 
       var normalizedAccessGroup: String? {

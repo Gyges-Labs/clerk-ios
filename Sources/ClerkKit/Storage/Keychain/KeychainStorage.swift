@@ -48,10 +48,38 @@ protocol KeychainStorage: Sendable {
   func hasItem(forKey key: String) throws -> Bool
 }
 
-enum LegacyIdentityStorageError: Error {
+enum LegacyIdentityStorageError: LocalizedError {
   case writeInProgress
   case requestIdentityChanged
   case inaccessibleAppGroup
+
+  var errorDescription: String? {
+    switch self {
+    case .writeInProgress: "Another process is still updating Clerk's saved identity."
+    case .requestIdentityChanged: "The saved identity changed before this operation could complete."
+    case .inaccessibleAppGroup: "Clerk cannot access the configured App Group."
+    }
+  }
+
+  var failureReason: String? {
+    guard case .inaccessibleAppGroup = self else { return nil }
+    return "Enable App Groups for each participating target and match legacyIdentityAppGroup to a signed App Group entitlement."
+  }
+}
+
+/// Wait only for contention. Each attempt must acquire the lock before mutating storage.
+func withAvailableLegacyIdentity<T>(
+  isolation _: isolated (any Actor)? = #isolation, _ operation: () throws -> T
+) async throws -> T {
+  let clock = ContinuousClock()
+  let deadline = clock.now.advanced(by: .seconds(5))
+  while true {
+    try Task.checkCancellation()
+    do { return try operation() } catch LegacyIdentityStorageError.writeInProgress {
+      guard clock.now < deadline else { throw LegacyIdentityStorageError.writeInProgress }
+      try await clock.sleep(until: min(deadline, clock.now.advanced(by: .milliseconds(25))))
+    }
+  }
 }
 
 private final class LocalLegacyWriters: @unchecked Sendable {

@@ -724,15 +724,55 @@ struct ClerkIdentityControllerTests {
     defer { keychain.resumeWrite() }
     let otherWriter = LegacyIdentityStorage()
     try await otherWriter.cacheClient(original, serverDate: date, in: keychain)
-    await #expect(throws: LegacyIdentityStorageError.self) {
+    let release = Task {
+      try await Task.sleep(for: .milliseconds(100))
+      keychain.resumeWrite()
+    }
+    await #expect(throws: LegacyIdentityStorageError.requestIdentityChanged) {
       try await otherWriter.cacheClient(original, serverDate: date.addingTimeInterval(2), in: keychain)
     }
-    keychain.resumeWrite()
+    try await release.value
     try await rotation
     let restored = makeLegacyClerk(keychain: keychain)
     restored.cacheManager?.loadCachedIdentity()
     #expect(restored.client?.id == "next")
     #expect(restored.identityController.currentDeviceToken == "two")
+  }
+
+  @Test(arguments: [false, true])
+  func durableOperationWaitsForConcurrentLegacyWriter(clear: Bool) async throws {
+    let storage = ObservedLegacyKeychain()
+    let clerk = makeLegacyClerk(keychain: storage)
+    let initialDate = Date(timeIntervalSince1970: 100)
+    try await applyLegacyResponse(.client(makeClient(id: "initial")), token: .set("first"),
+                                  to: clerk, date: initialDate, sequence: 1)
+    let (acquired, notify) = AsyncStream<Void>.makeStream()
+    let release = DispatchSemaphore(value: 0)
+    let writer = Task.detached {
+      try storage.withLegacyIdentityWrite {
+        notify.finish()
+        let mainActorRan = release.wait(timeout: .now() + 3) == .success
+        return try (mainActorRan, storage.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue))
+      }
+    }
+    for await _ in acquired {}
+    let releaseOnMain = Task { @MainActor in
+      try await Task.sleep(for: .milliseconds(100))
+      release.signal()
+    }
+    defer { release.signal() }
+    if clear {
+      try await clerk.clearAllKeychainItemsAndWait()
+    } else {
+      try await applyLegacyResponse(.client(makeClient(id: "changed")), token: .set("second"),
+                                    to: clerk, date: initialDate.addingTimeInterval(1), sequence: 2)
+    }
+    try await releaseOnMain.value
+    let (mainActorRan, storedWhileLocked) = try await writer.value
+    let storedAfterwards = try storage.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue)
+    #expect(mainActorRan)
+    #expect(storedWhileLocked == "first")
+    #expect(storedAfterwards == (clear ? nil : "second"))
   }
 
   @Test
