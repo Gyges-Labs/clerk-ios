@@ -209,7 +209,15 @@ struct ClientSyncResponseContext {
     case .invalid:
       return nil
     }
-    return try payload.validated()
+    let identity = try payload.validated()
+    guard let currentServerDate,
+          identity.state == .present || identity.serverDate != nil,
+          identity.serverDate.map({ $0 < currentServerDate }) ?? true
+    else { return identity }
+    // A newer response sequence can carry an older date. Set the ordering date before publication.
+    return ClerkIdentitySnapshot(
+      state: identity.state, deviceToken: identity.deviceToken, client: identity.client, serverDate: currentServerDate
+    )
   }
 
   private var resolvedDeviceToken: String? {

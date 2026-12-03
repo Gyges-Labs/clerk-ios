@@ -242,7 +242,8 @@ package struct WatchSyncPayload {
     )
     let persistedAuthState = metadata.authState
     if let client {
-      clientUpdate = .snapshot(client: client, serverFetchDate: clientServerFetchDate, version: authGeneration)
+      let date = try metadata.publishedDate(for: client, localDate: clientServerFetchDate)
+      clientUpdate = .snapshot(client: client, serverFetchDate: date, version: authGeneration)
     } else if clientServerFetchDate != nil || persistedAuthState == .cleared {
       clientUpdate = .cleared(serverFetchDate: clientServerFetchDate, version: authGeneration)
     } else {

@@ -618,7 +618,7 @@ struct ClerkIdentityControllerTests {
   }
 
   @Test
-  func corruptCommittedIdentityCannotHydrateACompatibilityClient() async throws {
+  func unreadableRecoveryDataDoesNotHydrateAPartialClient() async throws {
     let storage = ObservedLegacyKeychain()
     let clerk = makeLegacyClerk(keychain: storage)
     try await applyLegacyResponse(.client(makeClient(id: "stored")), token: .set("token"),
@@ -627,7 +627,7 @@ struct ClerkIdentityControllerTests {
     let relaunched = makeLegacyClerk(keychain: storage)
     relaunched.cacheManager?.loadCachedIdentity()
     #expect(relaunched.client == nil)
-    #expect(relaunched.identityController.currentDeviceToken == nil)
+    #expect(relaunched.identityController.currentDeviceToken == "token")
   }
 
   @Test
@@ -636,7 +636,7 @@ struct ClerkIdentityControllerTests {
     let clerk = makeLegacyClerk(keychain: storage)
     let date = Date(timeIntervalSince1970: 100)
     try await applyLegacyResponse(.client(makeClient(id: "existing")), token: .set("token"), to: clerk, date: date, sequence: 1)
-    storage.failNextMutations(of: [.legacyIdentity, .clerkDeviceToken])
+    storage.failNextMutations(of: [.clerkDeviceToken, .cachedClient])
     await #expect(throws: ObservedLegacyKeychain.Failure.self) {
       try await applyLegacyResponse(.explicitClear, token: .clear, to: clerk, date: Date(timeIntervalSince1970: 200), sequence: 2)
     }
@@ -651,6 +651,32 @@ struct ClerkIdentityControllerTests {
     #expect(signedOut.identityController.currentDeviceToken == nil)
     #expect(signedOut.client == nil)
     #expect(signedOut.lastClientServerFetchDate == Date(timeIntervalSince1970: 200))
+  }
+
+  @Test
+  func sharedHistoricalStorageRemainsAuthoritativeAcrossVersions() async throws {
+    let keychain = ObservedLegacyKeychain()
+    let writer = makeLegacyClerk(keychain: keychain)
+    let date = Date(timeIntervalSince1970: 100)
+    try await applyLegacyResponse(.client(makeClient(id: "original")), token: .set("token"), to: writer, date: date, sequence: 1)
+    let changed = try JSONEncoder.sortedClerkEncoder.encode(makeClient(id: "updated"))
+    try keychain.set(changed, forKey: ClerkKeychainKey.cachedClient.rawValue)
+    let reader = makeLegacyClerk(keychain: keychain)
+    reader.cacheManager?.loadCachedIdentity()
+    #expect(reader.client?.id == "updated")
+
+    try keychain.set(Data(#"{"identity":{}}"#.utf8), forKey: ClerkKeychainKey.legacyIdentity.rawValue)
+    #expect(try LegacyIdentityItems.load(from: keychain).decodedClient?.id == "updated")
+
+    for key in [ClerkKeychainKey.cachedClient, .cachedClientServerDate, .clerkDeviceToken] {
+      try keychain.deleteItem(forKey: key.rawValue)
+    }
+    let signedOut = makeLegacyClerk(keychain: keychain)
+    signedOut.cacheManager?.loadCachedIdentity()
+    #expect(signedOut.client == nil)
+    let request = try await signedOut.identityController.captureRequestIdentity()
+    #expect(request.deviceToken == nil)
+    #expect(request.clientID == nil)
   }
 
   @Test
@@ -747,6 +773,64 @@ struct ClerkIdentityControllerTests {
   }
 
   @Test
+  func acceptedServerDateIsStableAcrossRelaunchAndForegroundWatchSync() async throws {
+    let keychain = ObservedLegacyKeychain()
+    let clerk = makeLegacyClerk(keychain: keychain)
+    let date = Date(timeIntervalSince1970: 200)
+    let transport = RecordingWatchTransport()
+    let coordinator = WatchConnectivityCoordinator(sync: transport)
+    clerk.internalStateChanges.addObserver(coordinator)
+    try await applyLegacyResponse(.client(makeClient(id: "first")), token: .set("token"), to: clerk, date: date, sequence: 1)
+    try await applyLegacyResponse(.client(makeClient(id: "second")), token: .set("token"), to: clerk,
+                                  date: Date(timeIntervalSince1970: 100), sequence: 2)
+    try coordinator.handle(.applicationDidEnterForeground, from: clerk)
+    await clerk.identityController.waitForPendingLocalOperations()
+    let before = try #require(transport.payloads.last)
+    #expect(before.client?.id == "second")
+    #expect(before.clientServerFetchDate == date)
+    let version = try #require(before.clientUpdate.version)
+    #expect(try LegacyIdentityItems.legacyItems(in: keychain).decodedDate == date)
+
+    let relaunched = makeLegacyClerk(keychain: keychain)
+    relaunched.cacheManager?.loadCachedIdentity()
+    let nextTransport = RecordingWatchTransport()
+    let nextCoordinator = WatchConnectivityCoordinator(sync: nextTransport)
+    try nextCoordinator.handle(.applicationDidEnterForeground, from: relaunched)
+    await relaunched.identityController.waitForPendingLocalOperations()
+    let after = try #require(nextTransport.payloads.last)
+    #expect(after.client?.id == "second")
+    #expect(after.clientServerFetchDate == date)
+    #expect(after.clientUpdate.version == version)
+  }
+
+  @Test
+  func acceptedPhoneIdentityKeepsTheDateBelongingToItsWatchVersion() async throws {
+    let keychain = ObservedLegacyKeychain()
+    let clerk = makeLegacyClerk(keychain: keychain)
+    try await applyLegacyResponse(.client(makeClient(id: "local")), token: .set("token"), to: clerk,
+                                  date: Date(timeIntervalSince1970: 200), sequence: 1)
+    let date = Date(timeIntervalSince1970: 100)
+    let version = WatchSyncVersion(rawValue: 5)
+    let payload = WatchSyncPayload(
+      deviceTokenUpdate: .tokenSet(token: "phone-token", version: version),
+      clientUpdate: .snapshot(client: makeClient(id: "phone"), serverFetchDate: date, version: version),
+      environment: nil
+    )
+    let transport = RecordingWatchTransport()
+    let coordinator = WatchConnectivityCoordinator(sync: transport)
+    coordinator.apply(payload, from: .phone, to: clerk)
+    await coordinator.waitForIdentityPublications()
+    #expect(clerk.client?.id == "phone")
+    #expect(clerk.lastClientServerFetchDate == date)
+    let metadata = try WatchSyncMetadataStore(keychain: keychain).load()
+    let fingerprint = try WatchConnectivityCoordinator.authFingerprint(client: clerk.client, serverDate: date)
+    #expect(metadata.authFingerprint == fingerprint)
+    let relaunched = makeLegacyClerk(keychain: keychain)
+    relaunched.cacheManager?.loadCachedIdentity()
+    #expect(relaunched.lastClientServerFetchDate == date)
+  }
+
+  @Test
   func undatedAcceptedIdentityPreservesServerDateWatermark() async throws {
     let clerk = Clerk()
     let keychain = InMemoryKeychain()
@@ -777,18 +861,24 @@ struct ClerkIdentityControllerTests {
 
     #expect(clerk.client?.id == "undated-client")
     #expect(clerk.lastClientServerFetchDate == Date(timeIntervalSince1970: 200))
-    var stalePersistedClient = makeClient(id: "stale-persisted-client")
-    stalePersistedClient.updatedAt = Date(timeIntervalSince1970: 1000)
+    var siblingClient = makeClient(id: "sibling")
+    siblingClient.updatedAt = Date(timeIntervalSince1970: 1000)
     try keychain.set(
-      JSONEncoder.clerkEncoder.encode(stalePersistedClient),
+      JSONEncoder.clerkEncoder.encode(siblingClient),
       forKey: ClerkKeychainKey.cachedClient.rawValue
     )
+    try keychain.deleteItem(forKey: ClerkKeychainKey.cachedClientServerDate.rawValue)
 
     let didChange = await clerk.reloadFromSharedStorage()
 
     #expect(!didChange)
     #expect(clerk.client?.id == "undated-client")
     #expect(clerk.lastClientServerFetchDate == Date(timeIntervalSince1970: 200))
+
+    // Equal server dates use the newer Client.updatedAt written by a sibling SDK.
+    try keychain.set("200.0", forKey: ClerkKeychainKey.cachedClientServerDate.rawValue)
+    #expect(await clerk.reloadFromSharedStorage())
+    #expect(clerk.client?.id == "sibling")
   }
 
   @Test

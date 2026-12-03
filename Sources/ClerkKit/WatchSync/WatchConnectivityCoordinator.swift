@@ -295,12 +295,20 @@ extension WatchConnectivityCoordinator {
       scheduleRefresh(for: clerk)
       return nil
     }
+    let candidate = IdentityCandidate(
+      state: client == nil ? .cleared : .present,
+      deviceToken: deviceToken,
+      client: client,
+      serverDate: serverDate,
+      tokenVersion: payload.deviceTokenUpdate.version,
+      authVersion: payload.clientUpdate.version,
+      requiresClientRefresh: requiresClientRefresh
+    )
     if !source.incomingDeviceIsAuthoritative,
        !shouldApplyNonAuthoritativeIdentityUpdate(
-         deviceToken: deviceToken,
-         client: client,
-         serverDate: serverDate,
+         candidate,
          clientUpdate: payload.clientUpdate,
+         metadata: metadata,
          clerk: clerk
        )
     {
@@ -310,15 +318,7 @@ extension WatchConnectivityCoordinator {
       return nil
     }
 
-    return IdentityCandidate(
-      state: client == nil ? .cleared : .present,
-      deviceToken: deviceToken,
-      client: client,
-      serverDate: serverDate,
-      tokenVersion: payload.deviceTokenUpdate.version,
-      authVersion: payload.clientUpdate.version,
-      requiresClientRefresh: requiresClientRefresh
-    )
+    return candidate
   }
 
   private func accepts(_ candidate: VersionAcceptance) -> Bool {
@@ -401,7 +401,7 @@ extension WatchConnectivityCoordinator {
               ),
               let durableFingerprint = try? Self.authFingerprint(
                 client: clerk.client,
-                serverDate: clerk.lastClientServerFetchDate
+                serverDate: metadata.publishedDate(for: clerk.client, localDate: clerk.lastClientServerFetchDate)
               )
     {
       metadata.pendingAuthVersion != version.rawValue
@@ -454,7 +454,7 @@ extension WatchConnectivityCoordinator {
       )
       durableAuthFingerprint = try Self.authFingerprint(
         client: clerk.client,
-        serverDate: clerk.lastClientServerFetchDate
+        serverDate: metadata.publishedDate(for: clerk.client, localDate: clerk.lastClientServerFetchDate)
       )
     } catch {
       return false
@@ -645,30 +645,29 @@ extension WatchConnectivityCoordinator {
   }
 
   private func shouldApplyNonAuthoritativeIdentityUpdate(
-    deviceToken: String?,
-    client: Client?,
-    serverDate: Date?,
+    _ candidate: IdentityCandidate,
     clientUpdate: WatchSyncClientUpdate,
+    metadata: WatchSyncMetadataRecord,
     clerk: Clerk
   ) -> Bool {
     let currentToken = clerk.deviceToken.nilIfEmpty
     guard currentToken != nil || clerk.client != nil else {
       return shouldApplyNonAuthoritativeClientUpdate(
         clientUpdate,
-        serverDate: serverDate,
+        serverDate: candidate.serverDate,
         clerk: clerk
       )
     }
 
     let incomingAuthFingerprint = try? Self.authFingerprint(
-      client: client,
-      serverDate: serverDate
+      client: candidate.client,
+      serverDate: candidate.serverDate
     )
     let currentAuthFingerprint = try? Self.authFingerprint(
       client: clerk.client,
-      serverDate: clerk.lastClientServerFetchDate
+      serverDate: metadata.publishedDate(for: clerk.client, localDate: clerk.lastClientServerFetchDate)
     )
-    guard deviceToken.nilIfEmpty == currentToken,
+    guard candidate.deviceToken.nilIfEmpty == currentToken,
           incomingAuthFingerprint == currentAuthFingerprint
     else {
       scheduleRefresh(for: clerk)
@@ -762,7 +761,7 @@ extension WatchConnectivityCoordinator {
           state: candidate.state,
           deviceToken: candidate.deviceToken,
           client: candidate.client,
-          serverDate: candidate.serverDate
+          serverDate: candidate.serverDate ?? (candidate.state == .present ? clerk.lastClientServerFetchDate : nil)
         ).validated()
         return ClerkIdentityController.ExternalTransition(
           identity: identity,

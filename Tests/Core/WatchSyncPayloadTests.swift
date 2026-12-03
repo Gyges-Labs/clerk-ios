@@ -1941,6 +1941,10 @@ struct WatchSyncPayloadTests {
 
     #expect(clerk.client?.id == "new-client")
     #expect(clerk.lastClientServerFetchDate == Date(timeIntervalSince1970: 100))
+    #expect(try LegacyIdentityItems.load(from: keychain).decodedDate == clerk.lastClientServerFetchDate)
+    let metadata = try WatchSyncMetadataStore(keychain: keychain).load()
+    let replay = try WatchSyncPayload(clerk: clerk, metadata: metadata, authGeneration: WatchSyncVersion(rawValue: 1))
+    #expect(replay.clientUpdate == payload.clientUpdate)
   }
 
   @Test

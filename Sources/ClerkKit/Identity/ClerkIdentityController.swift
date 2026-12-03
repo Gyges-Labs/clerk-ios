@@ -792,11 +792,8 @@ extension ClerkIdentityController {
     isInstallingPersistedClient = true
     defer { isInstallingPersistedClient = previous }
     withApplyingIdentityTransition {
-      if identity.state == .cleared, identity.serverDate == nil {
-        lastServerDate = identity.serverDate
-      } else {
-        recordAcceptedServerDate(identity.serverDate)
-      }
+      // A complete published identity already carries the date used in storage and on the wire.
+      lastServerDate = identity.serverDate
       if clientPresentationPolicy == .replaceWithIdentity || !isClientProvisional {
         isClientProvisional = false
         clerk.setClientFromIdentityController(

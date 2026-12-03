@@ -40,6 +40,14 @@ struct WatchSyncMetadataRecord: Codable, Equatable {
 
   static let empty = WatchSyncMetadataRecord()
 
+  func publishedDate(for client: Client?, localDate: Date?, pending: Bool = false) throws -> Date? {
+    let source = pending ? pendingAuthSource : authSource
+    let fingerprint = pending ? pendingAuthFingerprint : authFingerprint
+    guard source != nil, let fingerprint, let client, let localDate else { return localDate }
+    // An undated peer update keeps the local ordering date but must replay its original version unchanged.
+    return try WatchConnectivityCoordinator.authFingerprint(client: client, serverDate: nil) == fingerprint ? nil : localDate
+  }
+
   var effectiveDeviceTokenVersion: Int {
     max(deviceTokenVersion ?? 0, pendingDeviceTokenVersion ?? 0)
   }
@@ -548,7 +556,7 @@ extension WatchConnectivityCoordinator {
     if let version = record.pendingAuthVersion,
        try record.pendingAuthFingerprint == (Self.authFingerprint(
          client: clerk.client,
-         serverDate: clerk.lastClientServerFetchDate
+         serverDate: record.publishedDate(for: clerk.client, localDate: clerk.lastClientServerFetchDate, pending: true)
        ))
     {
       let authVersion = WatchSyncVersion(rawValue: version)
