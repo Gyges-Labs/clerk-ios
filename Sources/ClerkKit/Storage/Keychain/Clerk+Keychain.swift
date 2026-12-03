@@ -277,7 +277,7 @@ extension Clerk {
       preserving: preservedKeys,
       configuration: loggingConfiguration
     )
-    clearKeychainItems(
+    _ = deleteKeychainItems(
       legacySharedCredentialKeys,
       in: dependencies.keychain,
       configuration: loggingConfiguration
@@ -516,42 +516,42 @@ extension Clerk {
         configuration: configuration
       )
     }
-    // Iterate over all keychain keys and delete each one
-    for key in ClerkKeychainKey.allCases where !preservedKeys.contains(key) {
-      guard key != .biometricCredentials || !biometricCredentialDeletionFailed else {
-        continue
-      }
-
-      do {
-        try keychain.deleteItem(forKey: key.rawValue)
-      } catch {
-        // Log errors but continue deleting remaining items
-        ClerkLogger.logError(
-          error,
-          message: "Failed to delete keychain item '\(key.rawValue)'. This is non-critical.",
-          configuration: configuration
-        )
-      }
+    let keys = ClerkKeychainKey.allCases.filter {
+      !preservedKeys.contains($0) && ($0 != .biometricCredentials || !biometricCredentialDeletionFailed)
+    }
+    _ = deleteKeychainItems(keys, in: keychain, configuration: configuration) {
+      "Failed to delete keychain item '\($0.rawValue)'. This is non-critical."
     }
   }
 
   @MainActor
-  private static func clearKeychainItems(
+  private static func deleteKeychainItems(
     _ keys: [ClerkKeychainKey],
     in keychain: any KeychainStorage,
-    configuration: ClerkLogger.Configuration? = nil
-  ) {
-    for key in keys {
-      do {
-        try keychain.deleteItem(forKey: key.rawValue)
-      } catch {
-        ClerkLogger.logError(
-          error,
-          message: "Failed to delete legacy shared Keychain item '\(key.rawValue)'.",
-          configuration: configuration
-        )
+    configuration: ClerkLogger.Configuration?,
+    failureMessage: (ClerkKeychainKey) -> String = { "Failed to delete legacy shared Keychain item '\($0.rawValue)'." }
+  ) -> [ClerkKeychainKey] {
+    var failed: [ClerkKeychainKey] = []
+    func remove(_ keys: [ClerkKeychainKey]) {
+      for key in keys {
+        do {
+          try keychain.deleteItem(forKey: key.rawValue)
+        } catch {
+          failed.append(key)
+          ClerkLogger.logError(error, message: failureMessage(key), configuration: configuration)
+        }
       }
     }
+    let identity = keys.filter { ClerkKeychainKey.legacyIdentityItems.contains($0) }
+    if !identity.isEmpty {
+      do { try keychain.withLegacyIdentityWrite { remove(identity) } }
+      catch {
+        failed.append(contentsOf: identity)
+        ClerkLogger.logError(error, message: "Unable to acquire the legacy identity for clearing.", configuration: configuration)
+      }
+    }
+    remove(keys.filter { !ClerkKeychainKey.legacyIdentityItems.contains($0) })
+    return failed
   }
 
   @MainActor
@@ -560,21 +560,9 @@ extension Clerk {
     in keychain: any KeychainStorage,
     configuration: ClerkLogger.Configuration? = nil
   ) throws {
-    var failures: [KeychainClearOperation] = []
-    for key in keys {
-      do {
-        try keychain.deleteItem(forKey: key.rawValue)
-      } catch {
-        failures.append(.keychainItem(key.rawValue))
-        ClerkLogger.logError(
-          error,
-          message: "Failed to delete legacy shared Keychain item '\(key.rawValue)'.",
-          configuration: configuration
-        )
-      }
-    }
-    guard failures.isEmpty else {
-      throw KeychainClearError(failedOperations: failures)
+    let failed = deleteKeychainItems(keys, in: keychain, configuration: configuration)
+    guard failed.isEmpty else {
+      throw KeychainClearError(failedOperations: failed.map { .keychainItem($0.rawValue) })
     }
   }
 
@@ -600,22 +588,13 @@ extension Clerk {
       )
     }
 
-    for key in ClerkKeychainKey.allCases where !preservedKeys.contains(key) {
-      guard key != .biometricCredentials || !biometricCredentialDeletionFailed else {
-        continue
-      }
-
-      do {
-        try keychain.deleteItem(forKey: key.rawValue)
-      } catch {
-        failures.append(key.rawValue)
-        ClerkLogger.logError(
-          error,
-          message: "Failed to delete keychain item '\(key.rawValue)' during Clerk reconfiguration.",
-          configuration: configuration
-        )
-      }
+    let keys = ClerkKeychainKey.allCases.filter {
+      !preservedKeys.contains($0) && ($0 != .biometricCredentials || !biometricCredentialDeletionFailed)
     }
+    let failedKeys = deleteKeychainItems(keys, in: keychain, configuration: configuration) {
+      "Failed to delete keychain item '\($0.rawValue)' during Clerk reconfiguration."
+    }
+    failures += failedKeys.map(\.rawValue)
 
     guard failures.isEmpty else {
       throw ClerkClientError(

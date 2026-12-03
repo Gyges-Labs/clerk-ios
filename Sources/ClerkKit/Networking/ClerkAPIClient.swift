@@ -174,7 +174,8 @@ actor APIClient {
           value: value,
           requestSequence: requestSequence,
           serverDate: httpResponse.serverDate,
-          deferredClientSyncMetadata: deferredClientSyncMetadata
+          deferredClientSyncMetadata: deferredClientSyncMetadata,
+          didProcessClientSync: urlRequest.shouldAutomaticallySyncClerkClient && pipeline.includesClientSyncResponseMiddleware
         )
       } catch {
         try ensureCurrentRuntimeScope()

@@ -4,6 +4,14 @@ Shared-session sync treats the device token and `Client` as one authentication i
 
 `SharedSessionSyncCoordinator` owns shared transport: owner slots, logical generations, notifications, pending publication recovery, peer reconciliation, and slot deletion. Each app writes only its own owner slot, enumerates compatible peer slots, reduces valid events to one winner, persists that winner atomically in app-local Keychain storage, then applies it to memory.
 
+## Legacy Keychain storage
+
+With shared-session sync disabled, requests continue to read the historical device-token item. Repeating a fully persisted identity skips all Keychain mutations. Required identity writes run on a background actor. A newer reader discards a cached Client with a mismatched token fingerprint and can fetch the Client again. Older SDKs can still decode the historical Client JSON and independently completed updates to its historical items remain visible.
+
+Apps and extensions that share an identity should configure the same `Clerk.Options.KeychainConfig.legacyIdentityAppGroup` on every writer and enable that App Group entitlement in each target. This lets the operating system release a shared file lock if a writer exits. The file stores no identity data. While one process is changing multiple Keychain items, another process can read the last complete identity. A concurrent change that needs the lock fails with a storage error, so a response for the old identity cannot be replayed after an account change. A later operation can finish an interrupted write or replace damaged recovery metadata.
+
+Without a common App Group, the SDK has no shared lock. A newly written Client records its intended token fingerprint. If a write is interrupted before the token changes, a relaunch skips the mismatched Client until a successful refresh. This configuration cannot serialize simultaneous writes by multiple processes. Older SDKs do not participate in locking or validate cache fingerprints. On macOS, reading a fallback identity item copies it to the data-protection Keychain only while the shared write lock is available. Otherwise readers can still use the historical item and an authoritative write targets the primary Keychain.
+
 ## Event Ordering
 
 Compatible events are ordered by:

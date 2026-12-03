@@ -76,18 +76,6 @@ private actor CachePersistenceWorker {
     }
   }
 
-  func saveServerFetchDate(_ date: Date) async {
-    guard atomicIdentityStore == nil else { return }
-    do {
-      try await LegacyIdentityStorage.shared.cacheDate(date, in: identityKeychain)
-    } catch {
-      ClerkLogger.logError(
-        error,
-        message: "Failed to save server fetch date to keychain. This is non-critical."
-      )
-    }
-  }
-
   func saveEnvironment(_ environment: Clerk.Environment) {
     do {
       let environmentData = try JSONEncoder.clerkEncoder.encode(environment)
@@ -307,13 +295,6 @@ final class CacheManager {
   func saveClient(_ client: Client, serverFetchDate: Date?) {
     enqueuePersistence { worker in
       await worker.saveClient(client, serverFetchDate: serverFetchDate)
-    }
-  }
-
-  /// Persists the server fetch date without re-saving the client.
-  func saveServerFetchDate(_ date: Date) {
-    enqueuePersistence { worker in
-      await worker.saveServerFetchDate(date)
     }
   }
 

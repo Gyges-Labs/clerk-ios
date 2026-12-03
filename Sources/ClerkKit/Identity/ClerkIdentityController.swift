@@ -128,12 +128,13 @@ final class ClerkIdentityController {
   }
 
   private func persistLegacyIdentity(
-    _ identity: ClerkIdentitySnapshot, in clerk: Clerk, revision: UInt64, updateClient: Bool = true
+    _ identity: ClerkIdentitySnapshot, in clerk: Clerk, revision: UInt64, updateClient: Bool = true,
+    tokenRequirement: LegacyIdentityStorage.TokenRequirement = .any
   ) async throws -> Bool {
     await clerk.cacheManager?.waitForPendingPersistence()
     guard revision > invalidatedThroughRevision else { throw CancellationError() }
     return try await legacyIdentityStorage.persist(
-      identity, updateClient: updateClient, in: clerk.dependencies.identityKeychain
+      identity, updateClient: updateClient, in: clerk.dependencies.identityKeychain, tokenRequirement: tokenRequirement
     )
   }
 
@@ -665,6 +666,10 @@ extension ClerkIdentityController {
   }
 
   private func reloadLegacyClient(in clerk: Clerk) -> Bool {
+    // Changes observed in shared storage are already durable; never enqueue them as new local changes.
+    let previous = isInstallingPersistedClient
+    isInstallingPersistedClient = true
+    defer { isInstallingPersistedClient = previous }
     do {
       let snapshot = try loadPersistedClientSnapshot(from: clerk.dependencies.keychain)
       if snapshot.state == "cleared"
@@ -688,11 +693,7 @@ extension ClerkIdentityController {
         setClient(incomingClient, on: clerk)
         return true
       }
-      if previousDate != lastServerDate, let lastServerDate {
-        clerk.cacheManager?.saveServerFetchDate(lastServerDate)
-        return true
-      }
-      return false
+      return previousDate != lastServerDate
     } catch {
       ClerkLogger.logError(error, message: "Failed to reload shared Clerk client state")
       return false
@@ -745,8 +746,6 @@ extension ClerkIdentityController {
     lastServerDate = serverDate
     if clerk.client != nil {
       setClient(nil, on: clerk)
-    } else if previousDate != serverDate {
-      clerk.cacheManager?.deleteClient(serverFetchDate: serverDate)
     }
     return previousClient != nil || previousDate != serverDate
   }
@@ -1068,7 +1067,14 @@ extension ClerkIdentityController {
       return false
     }
 
-    let deviceTokenChanged = try await persistLegacyIdentity(identity, in: clerk, revision: revision)
+    let deviceTokenChanged: Bool
+    do {
+      deviceTokenChanged = try await persistLegacyIdentity(
+        identity, in: clerk, revision: revision, tokenRequirement: .matching(context.requestDeviceToken)
+      )
+    } catch LegacyIdentityStorageError.requestIdentityChanged {
+      return false
+    }
     guard revision > invalidatedThroughRevision else { return false }
     applyIdentityToMemory(
       identity,

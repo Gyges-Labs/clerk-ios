@@ -745,6 +745,8 @@ extension Clerk {
     let response = try await dependencies.clientService.getResponse(skipClientId: skipClientId)
     try Task.checkCancellation()
     try runtime.validateStableRuntime()
+    // The default middleware has already accepted or declined this exact response.
+    if response.didProcessClientSync { return client }
     switch response.update {
     case .client(let responseClient):
       try await identityController.applyDecodedClientFallback(

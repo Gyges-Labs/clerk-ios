@@ -16,16 +16,23 @@ extension Clerk {
       /// Access group for sharing Keychain items.
       public let accessGroup: String?
 
+      /// An App Group container shared by every process that writes this legacy identity.
+      public let legacyIdentityAppGroup: String?
+
       /// Initializes a ``KeychainConfig`` instance.
       /// - Parameters:
       ///   - service: Name of the service under which to save items. Defaults to the bundle identifier.
       ///   - accessGroup: Access group for sharing Keychain items.
+      ///   - legacyIdentityAppGroup: The signed App Group used to coordinate writes to the legacy
+      ///     Keychain items. Keychain Sharing on its own does not grant access to a file container.
       public init(
         service: String = Bundle.main.bundleIdentifier ?? "",
-        accessGroup: String? = nil
+        accessGroup: String? = nil,
+        legacyIdentityAppGroup: String? = nil
       ) {
         self.service = service
         self.accessGroup = accessGroup
+        self.legacyIdentityAppGroup = legacyIdentityAppGroup
       }
 
       var normalizedAccessGroup: String? {

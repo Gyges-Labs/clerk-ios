@@ -10,6 +10,37 @@ import Testing
 @Suite(.serialized)
 struct MigratingKeychainStorageTests {
   @Test
+  func readingLegacyIdentityDuringAWriteNeverCopiesItIntoThePrimaryStore() throws {
+    let primary = InMemoryKeychain()
+    let fallback = InMemoryKeychain()
+    let storage = MigratingKeychainStorage(primary: primary, fallback: fallback)
+    let key = ClerkKeychainKey.clerkDeviceToken.rawValue
+    try fallback.set("saved", forKey: key)
+    let (storedValue, copiedWhileBusy) = try storage.withLegacyIdentityWrite {
+      try (storage.string(forKey: key), primary.hasItem(forKey: key))
+    }
+    #expect(storedValue == "saved")
+    #expect(!copiedWhileBusy)
+    #expect(try storage.string(forKey: key) == "saved")
+    #expect(try primary.string(forKey: key) == "saved")
+  }
+
+  @Test
+  func keychainOnlyLegacyReadLeavesMigrationToAnAuthoritativeWrite() throws {
+    let primary = KeychainStorageSpy()
+    primary.coordinatesLegacyIdentity = false
+    primary.dataResults = [.success(nil)]
+    let fallback = InMemoryKeychain()
+    let key = ClerkKeychainKey.cachedClient.rawValue
+    try fallback.set("saved", forKey: key)
+    let storage = MigratingKeychainStorage(primary: primary, fallback: fallback)
+    #expect(try storage.string(forKey: key) == "saved")
+    #expect(primary.setCalls.isEmpty)
+    try storage.set("replacement", forKey: key)
+    #expect(primary.setCalls == [.init(key: key, data: Data("replacement".utf8))])
+  }
+
+  @Test
   func dataMigratesFallbackItemWhenPrimaryItemIsMissing() throws {
     let primary = KeychainStorageSpy()
     let fallback = KeychainStorageSpy()
@@ -203,6 +234,7 @@ private final class KeychainStorageSpy: KeychainStorage, @unchecked Sendable {
     let data: Data
   }
 
+  var coordinatesLegacyIdentity = true
   var dataResults: [Result<Data?, Error>] = []
   var hasItemResults: [Result<Bool, Error>] = []
   var setError: Error?

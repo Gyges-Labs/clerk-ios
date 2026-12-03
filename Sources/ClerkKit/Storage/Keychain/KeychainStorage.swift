@@ -40,13 +40,42 @@ enum KeychainError: Error, LocalizedError {
 
 /// Lightweight interface describing the operations the Clerk SDK needs from a keychain.
 protocol KeychainStorage: Sendable {
+  var coordinatesLegacyIdentity: Bool { get }
+  func withLegacyIdentityWrite<T>(_ body: () throws -> T) throws -> T
   func set(_ data: Data, forKey key: String) throws
   func data(forKey key: String) throws -> Data?
   func deleteItem(forKey key: String) throws
   func hasItem(forKey key: String) throws -> Bool
 }
 
+enum LegacyIdentityStorageError: Error {
+  case writeInProgress
+  case requestIdentityChanged
+  case inaccessibleAppGroup
+}
+
+private final class LocalLegacyWriters: @unchecked Sendable {
+  static let shared = LocalLegacyWriters()
+  let lock = NSLock()
+  var active = Set<ObjectIdentifier>()
+}
+
 extension KeychainStorage {
+  /// In-memory and injected stores are process-local. SystemKeychain defines the on-device contract.
+  var coordinatesLegacyIdentity: Bool {
+    true
+  }
+
+  func withLegacyIdentityWrite<T>(_ body: () throws -> T) throws -> T {
+    let writers = LocalLegacyWriters.shared
+    let scope = type(of: self) is AnyClass ? ObjectIdentifier(self as AnyObject) : ObjectIdentifier(Self.self)
+    guard writers.lock.withLock({ writers.active.insert(scope).inserted }) else {
+      throw LegacyIdentityStorageError.writeInProgress
+    }
+    defer { _ = writers.lock.withLock { writers.active.remove(scope) } }
+    return try body()
+  }
+
   func set(_ value: String, forKey key: String) throws {
     try set(Data(value.utf8), forKey: key)
   }

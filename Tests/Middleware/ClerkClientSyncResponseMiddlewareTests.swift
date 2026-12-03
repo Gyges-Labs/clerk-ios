@@ -97,6 +97,7 @@ struct ClerkClientSyncResponseMiddlewareTests {
   func validateAppliesSignedOutClientFromRemovedSessionEnvelope() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
+    try useInMemoryKeychain(for: clerk)
     clerk.client = Client.mock
     let middleware = ClerkClientSyncResponseMiddleware(runtimeScope: .current(clerkProvider: { clerk }))
     var removedSession = Session.mock
@@ -125,6 +126,7 @@ struct ClerkClientSyncResponseMiddlewareTests {
   func validateAppliesCanonicalClientWhenSiblingClientIsNull() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
+    try useInMemoryKeychain(for: clerk)
     let middleware = ClerkClientSyncResponseMiddleware(runtimeScope: .current(clerkProvider: { clerk }))
     let expectedClient = client(id: "canonical-client", updatedAt: .distantFuture)
     let data = try JSONEncoder.clerkEncoder.encode(
@@ -244,6 +246,7 @@ struct ClerkClientSyncResponseMiddlewareTests {
   func validateAppliesClientFromClientResponseEnvelope() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
+    try useInMemoryKeychain(for: clerk, deviceToken: "request-token")
     let middleware = ClerkClientSyncResponseMiddleware(runtimeScope: .current(clerkProvider: { clerk }))
     var session = Session.mock
     session.lastActiveOrganizationId = "org_test456"
@@ -271,6 +274,7 @@ struct ClerkClientSyncResponseMiddlewareTests {
   func validateHoldsRegisteredAuthFlowBeforeApplyingCompletedSignInClient() async throws {
     configureClerkForTesting()
     let clerk = Clerk.mockSignedOut
+    try useInMemoryKeychain(for: clerk, deviceToken: "request-token")
     let registration = try #require(clerk.registerAuthFlow())
     let observer = AuthFlowGateRecordingObserver()
     clerk.internalStateChanges.addObserver(observer)
@@ -317,6 +321,7 @@ struct ClerkClientSyncResponseMiddlewareTests {
   func validateHoldsRefreshedActiveClientUntilAuthViewCompletes() async throws {
     configureClerkForTesting()
     let clerk = Clerk.mockSignedOut
+    try useInMemoryKeychain(for: clerk, deviceToken: "request-token")
     let registration = try #require(clerk.registerAuthFlow())
     let middleware = ClerkClientSyncResponseMiddleware(runtimeScope: .current(clerkProvider: { clerk }))
     let data = try JSONEncoder.clerkEncoder.encode(ClientOnlyEnvelope(response: Client.mock, client: nil))
@@ -373,6 +378,7 @@ struct ClerkClientSyncResponseMiddlewareTests {
   func validateAppliesClientFromErrorMetaClientEnvelope() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
+    try useInMemoryKeychain(for: clerk, deviceToken: "request-token")
     let middleware = ClerkClientSyncResponseMiddleware(runtimeScope: .current(clerkProvider: { clerk }))
     let expectedClient = client(id: "error-meta-client", updatedAt: .distantFuture)
     let data = try JSONEncoder.clerkEncoder.encode(ErrorMetaClientEnvelope(
@@ -582,6 +588,14 @@ struct ClerkClientSyncResponseMiddlewareTests {
     #expect(stored.deviceToken == "token")
     #expect(stored.client?.id == Client.mock.id)
     #expect(clerk.client?.id == Client.mock.id)
+  }
+
+  private func useInMemoryKeychain(for clerk: Clerk, deviceToken: String? = nil) throws {
+    let keychain = InMemoryKeychain()
+    if let deviceToken {
+      try keychain.set(deviceToken, forKey: ClerkKeychainKey.clerkDeviceToken.rawValue)
+    }
+    clerk.dependencies = MockDependencyContainer(apiClient: clerk.dependencies.apiClient, keychain: keychain)
   }
 
   private func client(id: String, updatedAt: Date) -> Client {

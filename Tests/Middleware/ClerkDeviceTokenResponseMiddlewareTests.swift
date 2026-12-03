@@ -46,15 +46,17 @@ struct ClerkDeviceTokenResponseMiddlewareTests {
     clerk.client = Client.mock
     let middleware = ClerkClientSyncResponseMiddleware(runtimeScope: .current(clerkProvider: { clerk }))
     let url = try #require(URL(string: "https://example.com/v1/client"))
-    let requestGeneration = clerk.clientResponseGeneration
+    let headers = ClerkHeaderRequestMiddleware(runtimeScope: .current(clerkProvider: { clerk }))
     let responseData = try JSONEncoder.clerkEncoder.encode(
       ClientResponse<Client>(response: Client.mock, client: nil)
     )
 
+    var olderRequest = URLRequest(url: url)
+    olderRequest.setClerkRequestSequence(1)
+    try await headers.prepare(&olderRequest)
     var newerRequest = URLRequest(url: url)
-    newerRequest.setValue("current-token", forHTTPHeaderField: "Authorization")
-    newerRequest.setClerkClientResponseGeneration(requestGeneration)
     newerRequest.setClerkRequestSequence(2)
+    try await headers.prepare(&newerRequest)
     let newerResponse = try #require(HTTPURLResponse(
       url: url,
       statusCode: 200,
@@ -63,10 +65,6 @@ struct ClerkDeviceTokenResponseMiddlewareTests {
     ))
     try await middleware.validate(newerResponse, data: responseData, for: newerRequest)
 
-    var olderRequest = URLRequest(url: url)
-    olderRequest.setValue("current-token", forHTTPHeaderField: "Authorization")
-    olderRequest.setClerkClientResponseGeneration(requestGeneration)
-    olderRequest.setClerkRequestSequence(1)
     let olderResponse = try #require(HTTPURLResponse(
       url: url,
       statusCode: 200,

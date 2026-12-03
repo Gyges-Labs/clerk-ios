@@ -1,3 +1,5 @@
+import CryptoKit
+import Darwin
 import Foundation
 import Security
 
@@ -16,6 +18,7 @@ struct SystemKeychain: KeychainStorage {
 
   private let service: String
   private let accessGroup: String?
+  private let legacyIdentityAppGroup: String?
   private let accessibility: Accessibility
   private let useDataProtectionKeychain: Bool
   private let secItemClient: SecItemClient
@@ -23,15 +26,44 @@ struct SystemKeychain: KeychainStorage {
   init(
     service: String,
     accessGroup: String? = nil,
+    legacyIdentityAppGroup: String? = nil,
     accessibility: Accessibility = .afterFirstUnlockThisDeviceOnly,
     useDataProtectionKeychain: Bool = false,
     secItemClient: SecItemClient = .live
   ) {
     self.service = service
     self.accessGroup = accessGroup
+    self.legacyIdentityAppGroup = legacyIdentityAppGroup
     self.accessibility = accessibility
     self.useDataProtectionKeychain = useDataProtectionKeychain
     self.secItemClient = secItemClient
+  }
+
+  var coordinatesLegacyIdentity: Bool {
+    legacyIdentityAppGroup != nil
+  }
+
+  func withLegacyIdentityWrite<T>(_ body: () throws -> T) throws -> T {
+    guard let group = legacyIdentityAppGroup else { return try body() }
+    guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else {
+      throw LegacyIdentityStorageError.inaccessibleAppGroup
+    }
+    let digest = SHA256.hash(data: Data((service + "\u{1F}" + (accessGroup ?? "")).utf8))
+    let name = digest.map { String(format: "%02x", $0) }.joined()
+    return try Self.withLegacyIdentityFileLock(at: container.appendingPathComponent(".clerk-identity-" + name), body)
+  }
+
+  static func withLegacyIdentityFileLock<T>(at file: URL, _ body: () throws -> T) throws -> T {
+    // Never unlink this file: every participating process must lock the same inode.
+    // Closing the descriptor, including on process termination, releases the lock.
+    let fd = Darwin.open(file.path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
+    guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    defer { _ = Darwin.close(fd) }
+    guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+      if errno == EWOULDBLOCK { throw LegacyIdentityStorageError.writeInProgress }
+      throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    }
+    return try body()
   }
 
   func set(_ data: Data, forKey key: String) throws {

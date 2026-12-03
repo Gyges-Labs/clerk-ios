@@ -58,9 +58,12 @@ struct LegacyIdentityItems: Codable, Equatable {
     let stored: LegacyIdentityItems
     let write: Write?
     let needsRecovery: Bool
+    var unreadable = false
 
     var identity: LegacyIdentityItems {
-      write?.identity(for: stored) ?? stored
+      if unreadable { return LegacyIdentityItems(token: stored.token, client: nil, serverDate: nil) }
+      let items = write?.identity(for: stored) ?? stored
+      return items.withVerifiedClient()
     }
   }
 
@@ -69,19 +72,30 @@ struct LegacyIdentityItems: Codable, Equatable {
   }
 
   fileprivate static func read(in keychain: any KeychainStorage) throws -> Read {
+    guard keychain.coordinatesLegacyIdentity else {
+      return try Read(stored: legacyItems(in: keychain), write: nil, needsRecovery: false)
+    }
     let key = ClerkKeychainKey.legacyIdentity.rawValue
     var revision = try keychain.data(forKey: key)
-    while true {
+    // Launch hydration can run on the main actor. Let its existing refresh handle a busy store.
+    for _ in 0 ..< 2 {
       let stored = try legacyItems(in: keychain)
       let observed = try keychain.data(forKey: key)
       if revision == observed {
         guard let observed else { return Read(stored: stored, write: nil, needsRecovery: false) }
-        let write = try Write.decode(observed)
+        let write: Write?
+        do { write = try Write.decode(observed) }
+        catch {
+          // Keep the historical token authoritative. A partial Client must not be hydrated,
+          // and a subsequent authoritative update or sign-out can replace the damaged record.
+          return Read(stored: stored, write: nil, needsRecovery: true, unreadable: true)
+        }
         if case .finished = write { return Read(stored: stored, write: nil, needsRecovery: false) }
         return Read(stored: stored, write: write, needsRecovery: true)
       }
       revision = observed
     }
+    throw LegacyIdentityStorageError.writeInProgress
   }
 
   static func legacyItems(in keychain: any KeychainStorage) throws -> Self {
@@ -118,6 +132,31 @@ struct LegacyIdentityItems: Codable, Equatable {
     serverDate = value.map { Data(String($0.timeIntervalSince1970).utf8) }
   }
 
+  /// Older clients decode the historical Client object and ignore this extra JSON field.
+  private static let cacheTokenKey = "_clerk_cache_token_sha256"
+
+  private var tokenDigest: String {
+    token.map { Data(SHA256.hash(data: $0)).base64EncodedString() } ?? ""
+  }
+
+  private func withVerifiedClient() -> Self {
+    guard let client, let json = try? JSONSerialization.jsonObject(with: client) as? [String: Any],
+          let expected = json[Self.cacheTokenKey] else { return self }
+    guard expected as? String == tokenDigest else {
+      return Self(token: token, client: nil, serverDate: nil)
+    }
+    return self
+  }
+
+  mutating func bindClientToToken() throws {
+    guard let client else { return }
+    guard var object = try JSONSerialization.jsonObject(with: client) as? [String: Any] else {
+      throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Expected a cached Client object."))
+    }
+    object[Self.cacheTokenKey] = tokenDigest
+    self.client = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+  }
+
   private static func sameClient(_ lhs: Data?, _ rhs: Data?) -> Bool {
     if lhs == rhs { return true }
     guard let lhs, let rhs, let left = try? sortedJSONData(lhs), let right = try? sortedJSONData(rhs) else { return false }
@@ -125,7 +164,9 @@ struct LegacyIdentityItems: Codable, Equatable {
   }
 
   private static func sortedJSONData(_ data: Data) throws -> Data {
-    try JSONSerialization.data(withJSONObject: JSONSerialization.jsonObject(with: data), options: [.sortedKeys])
+    guard var object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return data }
+    object.removeValue(forKey: cacheTokenKey)
+    return try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
   }
 
   func changesMultipleItems(from previous: Self) -> Bool {
@@ -135,9 +176,7 @@ struct LegacyIdentityItems: Codable, Equatable {
 
   func writeLegacyItems(in keychain: any KeychainStorage, replacing previous: Self) throws {
     try write(serverDate, replacing: previous.serverDate, key: .cachedClientServerDate, in: keychain)
-    if !Self.sameClient(client, previous.client) {
-      try write(client, replacing: previous.client, key: .cachedClient, in: keychain)
-    }
+    try write(client, replacing: previous.client, key: .cachedClient, in: keychain)
     // The token is the commit point for rotations and clears. Never publish it ahead of the client.
     try write(token, replacing: previous.token, key: .clerkDeviceToken, in: keychain)
   }
@@ -161,6 +200,11 @@ struct LegacyIdentityItems: Codable, Equatable {
 actor LegacyIdentityStorage {
   static let shared = LegacyIdentityStorage()
 
+  enum TokenRequirement {
+    case any
+    case matching(String?)
+  }
+
   func tokenData(in keychain: any KeychainStorage) throws -> Data? {
     try LegacyIdentityItems.tokenData(in: keychain)
   }
@@ -169,9 +213,15 @@ actor LegacyIdentityStorage {
     try LegacyIdentityItems.token(in: keychain)
   }
 
-  func persist(_ identity: ClerkIdentitySnapshot, updateClient: Bool, in keychain: any KeychainStorage) throws -> Bool {
+  func persist(
+    _ identity: ClerkIdentitySnapshot, updateClient: Bool, in keychain: any KeychainStorage,
+    tokenRequirement: TokenRequirement = .any
+  ) throws -> Bool {
     try update(in: keychain) { items in
       let previous = items.token.flatMap { String(data: $0, encoding: .utf8) }.nilIfEmpty
+      if case .matching(let expected) = tokenRequirement, previous != expected.nilIfEmpty {
+        throw LegacyIdentityStorageError.requestIdentityChanged
+      }
       let changed = previous != identity.deviceToken.nilIfEmpty
       items.token = identity.deviceToken.map { Data($0.utf8) }
       if changed || updateClient {
@@ -189,20 +239,49 @@ actor LegacyIdentityStorage {
     }
   }
 
-  func cacheDate(_ date: Date, in keychain: any KeychainStorage) throws {
-    try update(in: keychain) { $0.setDate(date) }
+  private func update<T>(in keychain: any KeychainStorage, _ change: (inout LegacyIdentityItems) throws -> T) throws -> T {
+    let observed = try LegacyIdentityItems.read(in: keychain)
+    let previous = observed.identity
+    var proposed = previous
+    let result = try change(&proposed)
+    let unchanged = proposed == previous
+    let requiresRepair = observed.unreadable || (observed.needsRecovery && observed.stored != previous)
+    if unchanged, !requiresRepair { return result }
+    guard keychain.coordinatesLegacyIdentity else {
+      // Keychain Sharing alone provides no common file to lock. Bind each newly written Client
+      // to its intended token so readers can omit a partial cache and refresh it normally.
+      if proposed.token != previous.token || proposed.client != previous.client {
+        try proposed.bindClientToToken()
+      }
+      try proposed.writeLegacyItems(in: keychain, replacing: observed.stored)
+      return result
+    }
+    do {
+      return try keychain.withLegacyIdentityWrite {
+        try updateExclusively(in: keychain, expectedToken: previous.token, change)
+      }
+    } catch LegacyIdentityStorageError.writeInProgress where unchanged {
+      // Another process is still publishing the transition we just observed.
+      return result
+    }
   }
 
-  private func update<T>(in keychain: any KeychainStorage, _ change: (inout LegacyIdentityItems) throws -> T) throws -> T {
+  private func updateExclusively<T>(
+    in keychain: any KeychainStorage, expectedToken: Data?, _ change: (inout LegacyIdentityItems) throws -> T
+  ) throws -> T {
     let read = try LegacyIdentityItems.read(in: keychain)
     let previous = read.identity
+    guard previous.token == expectedToken else { throw LegacyIdentityStorageError.requestIdentityChanged }
+    if previous != read.stored { try previous.restoreInterruptedWrite(in: keychain, replacing: read.stored) }
     if read.needsRecovery {
-      if previous != read.stored { try previous.restoreInterruptedWrite(in: keychain, replacing: read.stored) }
       try LegacyIdentityItems.Write.finished(UUID()).save(in: keychain)
     }
     var next = previous
     let result = try change(&next)
     guard next != previous else { return result }
+    if next.token != previous.token, next.client != nil {
+      try next.bindClientToToken()
+    }
     let pending: LegacyIdentityItems.Write? = next.changesMultipleItems(from: previous)
       ? .pending(previous: .init(previous), intended: .init(next)) : nil
     try pending?.save(in: keychain)

@@ -103,7 +103,7 @@ struct ClerkTests {
     )
 
     // Add test data for all keychain keys
-    try await LegacyIdentityStorage.shared.cacheDate(Date(timeIntervalSince1970: 100), in: keychain)
+    try await LegacyIdentityStorage.shared.cacheClient(.mock, serverDate: Date(timeIntervalSince1970: 100), in: keychain)
     try keychain.set(#require("test-client-data".data(using: .utf8)), forKey: ClerkKeychainKey.cachedClient.rawValue)
     try keychain.set(#require("test-date-data".data(using: .utf8)), forKey: ClerkKeychainKey.cachedClientServerDate.rawValue)
     try keychain.set(#require("test-environment-data".data(using: .utf8)), forKey: ClerkKeychainKey.cachedEnvironment.rawValue)
