@@ -3,6 +3,8 @@
 //  Clerk
 //
 
+#if os(iOS) || os(macOS)
+
 import ClerkKit
 import Foundation
 import SwiftUI
@@ -24,11 +26,12 @@ extension SessionActivity {
   }
 
   var locationFormatted: String {
-    [city, country].compactMap(\.self).joined(separator: ", ")
+    [city.nilIfEmpty, country.nilIfEmpty].compactMap(\.self).joined(separator: ", ")
   }
 
   var ipAndLocationFormatted: String {
-    [ipAddress, "(\(locationFormatted))"].compactMap(\.self).joined(separator: " ")
+    let location = locationFormatted.isEmpty ? nil : "(\(locationFormatted))"
+    return [ipAddress.nilIfEmpty, location].compactMap(\.self).joined(separator: " ")
   }
 
   var deviceDescription: String {
@@ -57,3 +60,5 @@ extension SessionActivity {
     Image(isMobile == true ? "device-mobile" : "device-desktop", bundle: .module)
   }
 }
+
+#endif

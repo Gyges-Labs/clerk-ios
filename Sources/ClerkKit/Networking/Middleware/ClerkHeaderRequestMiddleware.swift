@@ -23,7 +23,6 @@ struct ClerkHeaderRequestMiddleware: ClerkRequestMiddleware {
     )
     _ = try runtimeScope.requireCurrentClerk()
     request.setClerkClientResponseGeneration(identity.clientResponseGeneration)
-    request.setClerkSharedSessionBaseGeneration(identity.baseGeneration)
     let isCanonicalClientRequest = request.value(
       forHTTPHeaderField: Self.canonicalClientRequestHeader
     ) == "1"
@@ -34,7 +33,6 @@ struct ClerkHeaderRequestMiddleware: ClerkRequestMiddleware {
     request.setClerkRequestCheckpoint(ClerkRequestCheckpoint(
       requestSequence: request.clerkRequestSequence,
       clientResponseGeneration: identity.clientResponseGeneration,
-      sharedSessionBaseGeneration: identity.baseGeneration,
       isCanonicalClientRequest: isCanonicalClientRequest,
       requestDeviceToken: identity.deviceToken,
       authFlowRegistrationId: identity.authFlowRegistrationId
@@ -44,12 +42,12 @@ struct ClerkHeaderRequestMiddleware: ClerkRequestMiddleware {
       request.setValue(deviceToken, forHTTPHeaderField: "Authorization")
     }
 
-    if !skipClientId, let clientId = identity.clientID {
-      request.setValue(clientId, forHTTPHeaderField: "x-clerk-client-id")
+    if request.isScopedToClerkActiveSession {
+      request.appendQueryItems([URLQueryItem(name: "_clerk_session_id", value: identity.activeSessionID)])
     }
 
-    if let deviceId = DeviceHelper.deviceID {
-      request.setValue(deviceId, forHTTPHeaderField: "x-native-device-id")
+    if !skipClientId, let clientId = identity.clientID {
+      request.setValue(clientId, forHTTPHeaderField: "x-clerk-client-id")
     }
 
     request.setValue(DeviceHelper.deviceType, forHTTPHeaderField: "x-device-type")

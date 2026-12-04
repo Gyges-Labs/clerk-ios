@@ -17,6 +17,26 @@ extension SignIn {
       : factorWhenOtpIsPreferred
   }
 
+  @MainActor
+  func startingFirstFactor(preferredEmailStrategy: FactorStrategy?) -> Factor? {
+    guard let startingFirstFactor else { return nil }
+    return emailFactor(for: preferredEmailStrategy, replacing: startingFirstFactor) ?? startingFirstFactor
+  }
+
+  private func emailFactor(for preferredStrategy: FactorStrategy?, replacing factor: Factor) -> Factor? {
+    guard let preferredStrategy,
+          preferredStrategy.isEmailCodeOrLink,
+          factor.strategy.isEmailCodeOrLink,
+          factor.strategy != preferredStrategy
+    else {
+      return nil
+    }
+
+    return supportedFirstFactors?.first { candidate in
+      candidate.strategy == preferredStrategy && candidate.hasSameEmailAddress(as: factor)
+    }
+  }
+
   var availableFirstFactors: [Factor] {
     supportedFirstFactors?.filter { factor in
       if case .unknown = factor.strategy { return false }
@@ -63,10 +83,8 @@ extension SignIn {
   }
 
   func alternativeFirstFactors(currentFactor: Factor?) -> [Factor] {
-    // Remove the current factor, reset factors, oauth factors, enterprise SSO factors, saml factors, passkey factors
     let firstFactors = supportedFirstFactors?.filter { factor in
-      if case .oauth = factor.strategy { return false }
-      return factor != currentFactor && factor.isResetFactor == false && factor.strategy != .enterpriseSSO && factor.strategy != .saml
+      factor != currentFactor && Self.isOfferedAsAlternative(factor)
     }
 
     return (firstFactors ?? []).sorted(using: Factor.allStrategiesButtonsComparator)
@@ -93,8 +111,20 @@ extension SignIn {
   }
 
   func alternativeSecondFactors(currentFactor: Factor?) -> [Factor] {
-    (supportedSecondFactors?.filter { $0 != currentFactor } ?? [])
+    (supportedSecondFactors?.filter { $0 != currentFactor && Self.isOfferedAsAlternative($0) } ?? [])
       .sorted(using: Factor.backupCodePrefComparator)
+  }
+
+  /// Whether the alternative methods screens have an option to show for `factor`.
+  private static func isOfferedAsAlternative(_ factor: Factor) -> Bool {
+    switch factor.strategy {
+    case .phoneCode, .emailCode, .emailLink:
+      factor.safeIdentifier != nil
+    case .passkey, .password, .totp, .backupCode:
+      true
+    default:
+      false
+    }
   }
 
   var resetPasswordFactor: Factor? {
@@ -105,6 +135,25 @@ extension SignIn {
     } else {
       supportedFirstFactors?.first(where: \.isResetFactor)
     }
+  }
+}
+
+extension FactorStrategy {
+  fileprivate var isEmailCodeOrLink: Bool {
+    self == .emailCode || self == .emailLink
+  }
+}
+
+extension Factor {
+  fileprivate func hasSameEmailAddress(as other: Factor) -> Bool {
+    if let emailAddressId, !emailAddressId.isEmpty,
+       let otherEmailAddressId = other.emailAddressId, !otherEmailAddressId.isEmpty
+    {
+      return emailAddressId == otherEmailAddressId
+    }
+
+    guard let safeIdentifier, !safeIdentifier.isEmpty else { return false }
+    return safeIdentifier == other.safeIdentifier
   }
 }
 

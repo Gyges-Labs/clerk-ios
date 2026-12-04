@@ -12,7 +12,6 @@ struct ConfigurationManagerTests {
   // Helper to create a valid test publishable key
   // Format: pk_test_{base64_encoded_url_with_$}
   func createTestPublishableKey(for url: String) -> String {
-    // Add $ at the end and encode to base64URL
     let urlWithDollar = url + "$"
     let data = urlWithDollar.data(using: .utf8)!
     let base64 = data.base64EncodedString()
@@ -60,60 +59,16 @@ struct ConfigurationManagerTests {
   }
 
   @Test
-  func configureWithEmptyKey() {
+  func configureWithNewlineAndTabOnlyKey() {
     let manager = ConfigurationManager()
-    let options = Clerk.Options()
 
-    do {
-      try manager.configure(publishableKey: "", options: options)
-      Issue.record("Expected missingPublishableKey error")
-    } catch let error as ClerkInitializationError {
-      if case .missingPublishableKey = error {
-        // Expected error
-      } else {
-        Issue.record("Wrong error type")
-      }
-    } catch {
-      Issue.record("Wrong error type: \(error)")
+    #expect {
+      try manager.configure(publishableKey: "\n\t ", options: .init())
+    } throws: { error in
+      guard case .missingPublishableKey = error as? ClerkInitializationError else { return false }
+      return true
     }
-  }
-
-  @Test
-  func configureWithWhitespaceOnlyKey() {
-    let manager = ConfigurationManager()
-    let options = Clerk.Options()
-
-    do {
-      try manager.configure(publishableKey: "   ", options: options)
-      Issue.record("Expected missingPublishableKey error")
-    } catch let error as ClerkInitializationError {
-      if case .missingPublishableKey = error {
-        // Expected error
-      } else {
-        Issue.record("Wrong error type")
-      }
-    } catch {
-      Issue.record("Wrong error type: \(error)")
-    }
-  }
-
-  @Test
-  func configureWithInvalidFormatKey() {
-    let manager = ConfigurationManager()
-    let options = Clerk.Options()
-
-    do {
-      try manager.configure(publishableKey: "invalid_key", options: options)
-      Issue.record("Expected invalidPublishableKeyFormat error")
-    } catch let error as ClerkInitializationError {
-      if case .invalidPublishableKeyFormat = error {
-        // Expected error
-      } else {
-        Issue.record("Wrong error type")
-      }
-    } catch {
-      Issue.record("Wrong error type: \(error)")
-    }
+    #expect(manager.publishableKey.isEmpty)
   }
 
   @Test
@@ -126,7 +81,6 @@ struct ConfigurationManagerTests {
       Issue.record("Expected invalidPublishableKeyFormat error")
     } catch let error as ClerkInitializationError {
       if case .invalidPublishableKeyFormat = error {
-        // Expected error
       } else {
         Issue.record("Wrong error type")
       }
@@ -145,7 +99,6 @@ struct ConfigurationManagerTests {
       Issue.record("Expected invalidPublishableKeyFormat error")
     } catch let error as ClerkInitializationError {
       if case .invalidPublishableKeyFormat = error {
-        // Expected error
       } else {
         Issue.record("Wrong error type")
       }
@@ -154,37 +107,80 @@ struct ConfigurationManagerTests {
     }
   }
 
-  @Test
-  func instanceTypeDevelopment() throws {
+  @Test(arguments: ["pk_test_WyQ=", "pk_live_WyQ=", "pk_test_JA=="])
+  func configureRejectsAKeyThatDoesNotDecodeToAHost(_ publishableKey: String) {
     let manager = ConfigurationManager()
-    let testKey = createTestPublishableKey(for: "clerk.example.com")
-    let options = Clerk.Options()
 
-    try manager.configure(publishableKey: testKey, options: options)
+    #expect {
+      try manager.configure(publishableKey: publishableKey, options: .init())
+    } throws: { error in
+      guard case .invalidPublishableKeyFormat = error as? ClerkInitializationError else { return false }
+      return true
+    }
+    #expect(manager.publishableKey.isEmpty)
+    #expect(manager.frontendApiUrl.isEmpty)
+  }
 
-    #expect(manager.instanceType == .development)
+  @Test(arguments: [
+    ("pk_test_Zm9vLWJhci0xMy5jbGVyay5hY2NvdW50cy5kZXYk", "https://foo-bar-13.clerk.accounts.dev"),
+    ("pk_test_Y2xlcmsuYm9yaW5nLnNhd2ZseS05MS5sY2wuZGV2JA", "https://clerk.boring.sawfly-91.lcl.dev"),
+    ("pk_test_Y2xlcmsuY2xlcmsuZGV2JA==", "https://clerk.clerk.dev"),
+    ("pk_live_Y2xlcmsucHJvZC5sY2xjbGVyay5jb20k", "https://clerk.prod.lclclerk.com"),
+    ("pk_live_ZmFrZS1jbGVyay10ZXN0LmNsZXJrLmFjY291bnRzLmRldiQ=", "https://fake-clerk-test.clerk.accounts.dev"),
+    ("pk_live_Y2xlcmsuc2F0ZWxsaXRlLmV4YW1wbGUuY28udWsk", "https://clerk.satellite.example.co.uk"),
+  ])
+  func configureDerivesTheFrontendApiUrlFromAGeneratedKey(_ publishableKey: String, _ frontendApiUrl: String) throws {
+    let manager = ConfigurationManager()
+
+    try manager.configure(publishableKey: publishableKey, options: .init())
+
+    #expect(manager.frontendApiUrl == frontendApiUrl)
+  }
+
+  @Test(arguments: ["pk_test_", "pk_live_"], [
+    "foo.clerk.accounts.dev",
+    "clerk.acme.com",
+    "foo.clerk.accounts.dev$$",
+    "foo$.clerk.accounts.dev$",
+    "foo.clerk.accounts.dev$extra",
+    "invalidkey$",
+    "localhost:3000$",
+    "localhost/a.b$",
+    "clerk.acme.com/path$",
+    "clerk.acme.com:8443$",
+    "user@clerk.acme.com$",
+    "clerk.acme.com?a=b$",
+    "clerk.acme.com#a$",
+    "clerk.acme.com%2Fpath$",
+    "clerk.acme .com$",
+  ])
+  func configureRejectsAKeyWithoutOneTrailingDollarAfterADottedHost(_ prefix: String, _ decodedKey: String) {
+    let manager = ConfigurationManager()
+    let payload = Data(decodedKey.utf8).base64EncodedString().base64URLFromBase64String()
+
+    #expect {
+      try manager.configure(publishableKey: prefix + payload, options: .init())
+    } throws: { error in
+      guard case .invalidPublishableKeyFormat = error as? ClerkInitializationError else { return false }
+      return true
+    }
+    #expect(manager.publishableKey.isEmpty)
+    #expect(manager.frontendApiUrl.isEmpty)
   }
 
   @Test
-  func instanceTypeProduction() throws {
+  func configureRejectsALiveKeyCutByOneCharacter() {
+    let completeKey = createLivePublishableKey(for: "clerk.acme.com")
     let manager = ConfigurationManager()
-    let liveKey = createLivePublishableKey(for: "clerk.production.com")
-    let options = Clerk.Options()
 
-    try manager.configure(publishableKey: liveKey, options: options)
-
-    #expect(manager.instanceType == .production)
-  }
-
-  @Test
-  func frontendApiUrlExtraction() throws {
-    let manager = ConfigurationManager()
-    let testKey = createTestPublishableKey(for: "clerk.example.com")
-    let options = Clerk.Options()
-
-    try manager.configure(publishableKey: testKey, options: options)
-
-    #expect(manager.frontendApiUrl == "https://clerk.example.com")
+    #expect {
+      try manager.configure(publishableKey: String(completeKey.dropLast()), options: .init())
+    } throws: { error in
+      guard case .invalidPublishableKeyFormat = error as? ClerkInitializationError else { return false }
+      return true
+    }
+    #expect(manager.publishableKey.isEmpty)
+    #expect(manager.frontendApiUrl.isEmpty)
   }
 
   @Test
@@ -251,21 +247,6 @@ struct ConfigurationManagerTests {
   }
 
   @Test
-  func propertyAccessors() throws {
-    let manager = ConfigurationManager()
-    let testKey = createTestPublishableKey(for: "clerk.example.com")
-    let options = Clerk.Options()
-
-    try manager.configure(publishableKey: testKey, options: options)
-
-    // Test all property accessors
-    #expect(!manager.publishableKey.isEmpty)
-    #expect(!manager.frontendApiUrl.isEmpty)
-    #expect(manager.options.logLevel == .error)
-    #expect(manager.instanceType == .development)
-  }
-
-  @Test
   func proxyConfigurationFromOptions() throws {
     let manager = ConfigurationManager()
     let testKey = createTestPublishableKey(for: "clerk.example.com")
@@ -277,6 +258,57 @@ struct ConfigurationManagerTests {
     #expect(manager.proxyConfiguration != nil)
     #expect(manager.proxyConfiguration?.baseURL.host == "proxy.example.com")
     #expect(manager.proxyConfiguration?.pathSegments == ["__clerk"])
+  }
+
+  @Test(arguments: [
+    "proxy.example.com/__clerk",
+    "/__clerk",
+    "not a url",
+    "ftp://proxy.example.com/__clerk",
+    "https://",
+  ])
+  func configureRejectsAProxyUrlThatCantRouteRequests(proxyUrl: String) {
+    let manager = ConfigurationManager()
+    let options = Clerk.Options(proxyUrl: proxyUrl)
+
+    do {
+      try manager.configure(publishableKey: createTestPublishableKey(for: "clerk.example.com"), options: options)
+      Issue.record("Expected invalidProxyUrl error")
+    } catch let error as ClerkInitializationError {
+      if case .invalidProxyUrl = error {
+      } else {
+        Issue.record("Wrong error type: \(error)")
+      }
+    } catch {
+      Issue.record("Wrong error type: \(error)")
+    }
+
+    #expect(manager.publishableKey.isEmpty)
+    #expect(manager.proxyConfiguration == nil)
+  }
+
+  @Test(arguments: [
+    "https://proxy.example.com/__clerk",
+    "http://localhost:3000/__clerk",
+    "HTTPS://proxy.example.com",
+    "https://[::1]/__clerk",
+  ])
+  func configureAcceptsAnHttpProxyUrl(proxyUrl: String) throws {
+    let manager = ConfigurationManager()
+
+    try manager.configure(publishableKey: createTestPublishableKey(for: "clerk.example.com"), options: .init(proxyUrl: proxyUrl))
+
+    #expect(manager.proxyConfiguration != nil)
+  }
+
+  @Test(arguments: [String?.none, "", "   "])
+  func configureTreatsABlankProxyUrlAsNoProxy(proxyUrl: String?) throws {
+    let manager = ConfigurationManager()
+
+    try manager.configure(publishableKey: createTestPublishableKey(for: "clerk.example.com"), options: .init(proxyUrl: proxyUrl))
+
+    #expect(!manager.publishableKey.isEmpty)
+    #expect(manager.proxyConfiguration == nil)
   }
 
   @Test

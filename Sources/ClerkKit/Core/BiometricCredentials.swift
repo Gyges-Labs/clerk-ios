@@ -8,23 +8,20 @@ import Foundation
 /// The main entry point for biometric credential operations.
 @MainActor
 public struct BiometricCredentials {
-  private let biometricCredentialService: BiometricCredentialServiceProtocol
-  private let signInService: SignInServiceProtocol
+  private let transport: any APITransport
   private let keyManager: any BiometricCredentialKeyManagerProtocol
   private let credentialStore: any BiometricCredentialLocalStoreProtocol
   private let appIdentifierProvider: @MainActor @Sendable () -> String?
 
   init(
-    biometricCredentialService: BiometricCredentialServiceProtocol,
-    signInService: SignInServiceProtocol,
+    transport: any APITransport,
     keyManager: any BiometricCredentialKeyManagerProtocol,
     credentialStore: any BiometricCredentialLocalStoreProtocol,
     appIdentifierProvider: @escaping @MainActor @Sendable () -> String? = {
       Bundle.main.bundleIdentifier
     }
   ) {
-    self.biometricCredentialService = biometricCredentialService
-    self.signInService = signInService
+    self.transport = transport
     self.keyManager = keyManager
     self.credentialStore = credentialStore
     self.appIdentifierProvider = appIdentifierProvider
@@ -32,7 +29,7 @@ public struct BiometricCredentials {
 
   /// Lists active biometric credentials for the signed-in user.
   public func list() async throws -> [BiometricCredential] {
-    try await biometricCredentialService.list()
+    try await transport.send(BiometricCredentialAPI.list()).value.response
   }
 
   /// Returns local biometric sign-in availability.
@@ -110,33 +107,33 @@ public struct BiometricCredentials {
     guard let session = Clerk.shared.session,
           session.status.allowsBiometricCredentialEnrollment
     else {
-      throw ClerkClientError(message: "Unable to enroll a biometric credential without an active or pending Clerk session.")
+      throw ClerkClientError(message: "Unable to enroll a biometric credential without an active or pending Clerk session.", localizationBundle: .module)
     }
     try ensureBiometricCredentialFeatureEnabled()
 
     guard let appIdentifier = appIdentifierProvider() else {
-      throw ClerkClientError(message: "Unable to enroll a biometric credential without a bundle identifier.")
+      throw ClerkClientError(message: "Unable to enroll a biometric credential without a bundle identifier.", localizationBundle: .module)
     }
     guard let userID = session.user?.id else {
-      throw ClerkClientError(message: "Unable to enroll a biometric credential without a user for the current session.")
+      throw ClerkClientError(message: "Unable to enroll a biometric credential without a user for the current session.", localizationBundle: .module)
     }
 
     let localKey = try keyManager.createKey(policy: policy)
     do {
-      let challenge = try await biometricCredentialService.prepareEnrollment(
+      let challenge = try await transport.send(BiometricCredentialAPI.prepareEnrollment(
         sessionId: session.id,
         params: .init(
           appIdentifier: appIdentifier,
           name: name,
           publicKeyJWK: localKey.publicKeyJWK
         )
-      )
-      let signature = try keyManager.sign(
+      )).value.response
+      let signature = try await keyManager.sign(
         clientData: challenge.clientData,
         localKeyId: localKey.localKeyId,
         localizedReason: reason ?? "Use biometrics to enroll this device."
       )
-      let biometricCredential = try await biometricCredentialService.attemptEnrollment(
+      let biometricCredential = try await transport.send(BiometricCredentialAPI.attemptEnrollment(
         sessionId: session.id,
         params: .init(
           appIdentifier: appIdentifier,
@@ -145,7 +142,7 @@ public struct BiometricCredentials {
           clientData: signature.clientData,
           signature: signature.signature
         )
-      )
+      )).value.response
       try await saveLocalCredential(
         biometricCredential: biometricCredential,
         localKey: localKey,
@@ -167,10 +164,10 @@ public struct BiometricCredentials {
   /// and metadata. A local cleanup failure does not affect the returned revoked credential.
   @discardableResult
   public func revoke(id: String) async throws -> BiometricCredential {
-    let biometricCredential = try await biometricCredentialService.revoke(
+    let biometricCredential = try await transport.send(BiometricCredentialAPI.revoke(
       biometricCredentialId: id,
       sessionId: Clerk.shared.session?.id
-    )
+    )).value.response
     do {
       if let localCredential = try credentialStore.credential(id: id) {
         try deleteLocalCredential(localCredential)
@@ -192,20 +189,22 @@ public struct BiometricCredentials {
   /// revoked credential.
   ///
   /// - Returns: The revoked biometric credential, or `nil` when this app installation has no
-  ///   available local credential for the current user.
+  ///   local credential for the current user.
   @discardableResult
   public func revokeCurrentDeviceCredential() async throws -> BiometricCredential? {
     guard Clerk.shared.session?.status.allowsBiometricCredentialEnrollment == true else {
-      throw ClerkClientError(message: "Unable to revoke a biometric credential without an active or pending Clerk session.")
+      throw ClerkClientError(message: "Unable to revoke a biometric credential without an active or pending Clerk session.", localizationBundle: .module)
     }
-    guard let userID = Clerk.shared.user?.id else {
+    guard let userID = Clerk.shared.user?.id,
+          let localCredential = try candidateLocalCredentials(id: nil, identifierHint: nil, userID: userID).first
+    else {
       return nil
     }
 
-    switch try await selectedLocalCredential(id: nil, identifierHint: nil, userID: userID) {
-    case let .available(localCredential):
+    do {
       return try await revoke(id: localCredential.id)
-    case .unavailable:
+    } catch let error as ClerkAPIError where error.code == BiometricCredentialAPIError.resourceNotFoundCode {
+      try? deleteLocalCredential(localCredential)
       return nil
     }
   }
@@ -223,6 +222,38 @@ public struct BiometricCredentials {
     }
 
     return credentials.count
+  }
+
+  /// Selects a credential bound to the current biometric set without reconciling through `/me`.
+  /// The caller's session endpoint validates ownership of the server credential.
+  func localCredential(for userID: String) throws -> BiometricCredentialLocalRecord {
+    switch try localCredentialCandidates(id: nil, identifierHint: nil, userID: userID) {
+    case let .available(credentials):
+      guard let credential = credentials.first(where: { $0.policy == .biometryCurrentSet }) else {
+        throw BiometricCredentialError.policyIncompatible
+      }
+      return credential
+    case .unavailable:
+      throw ClerkClientError(message: "Biometric reverification is unavailable for this session.", localizationBundle: .module)
+    }
+  }
+
+  func sign(
+    challenge: BiometricCredentialChallenge,
+    credential: BiometricCredentialLocalRecord,
+    reason: String?
+  ) async throws -> BiometricCredentialKeySignature {
+    guard challenge.biometricCredentialId == credential.id else {
+      throw ClerkClientError(message: "Biometric reverification did not return a matching challenge.", localizationBundle: .module)
+    }
+    guard challenge.expiresAt > Date() else {
+      throw ClerkClientError(message: "Biometric reverification challenge has expired.", localizationBundle: .module)
+    }
+    return try await keyManager.sign(
+      clientData: challenge.clientData,
+      localKeyId: credential.localKeyId,
+      localizedReason: reason
+    )
   }
 
   /// Signs in with a locally enrolled biometric credential.
@@ -245,30 +276,31 @@ public struct BiometricCredentials {
       localCredential = credential
     case .unavailable:
       throw ClerkClientError(
-        message: "Biometric sign-in is unavailable."
+        message: "Biometric sign-in is unavailable.",
+        localizationBundle: .module
       )
     }
     let biometricCredentialId = localCredential.id
 
     let signIn: SignIn
     do {
-      signIn = try await signInService.create(params: .init(
+      signIn = try await transport.send(SignInAPI.create(params: .init(
         strategy: .biometricCredential,
         biometricCredentialId: biometricCredentialId
-      ))
+      ))).value.response
     } catch {
-      throw handleBiometricSignInError(error, localCredential: localCredential)
+      throw handleBiometricCredentialError(error, localCredential: localCredential)
     }
 
     let challenge = try biometricCredentialChallenge(from: signIn)
-    let signature = try keyManager.sign(
+    let signature = try await keyManager.sign(
       clientData: challenge.clientData,
       localKeyId: localCredential.localKeyId,
       localizedReason: reason ?? "Use biometrics to sign in."
     )
 
     do {
-      return try await signInService.attemptFirstFactor(
+      return try await transport.send(SignInAPI.attemptFirstFactor(
         signInId: signIn.id,
         params: .init(
           strategy: .biometricCredential,
@@ -277,9 +309,9 @@ public struct BiometricCredentials {
           signature: signature.signature,
           algorithm: signature.algorithm
         )
-      )
+      )).value.response
     } catch {
-      throw handleBiometricSignInError(error, localCredential: localCredential)
+      throw handleBiometricCredentialError(error, localCredential: localCredential)
     }
   }
 }
@@ -313,7 +345,7 @@ extension BiometricCredentials {
 
     for localCredential in localCredentials {
       do {
-        let validation = try await biometricCredentialService.validateSignInCredential(biometricCredentialId: localCredential.id)
+        let validation = try await transport.send(BiometricCredentialAPI.validateSignInCredential(biometricCredentialId: localCredential.id)).value.response
         guard validation.valid else {
           try? deleteLocalCredential(localCredential)
           firstUnavailableReason = firstUnavailableReason ?? .serverCredentialMissing
@@ -356,13 +388,13 @@ extension BiometricCredentials {
 
     switch reason {
     case .environmentUnavailable:
-      throw ClerkClientError(message: "Unable to use biometric sign-in before the Clerk environment is loaded.")
+      throw ClerkClientError(message: "Unable to use biometric sign-in before the Clerk environment is loaded.", localizationBundle: .module)
     case .nativeAPIDisabled:
-      throw ClerkClientError(message: "Unable to use biometric sign-in because Native API is disabled.")
+      throw ClerkClientError(message: "Unable to use biometric sign-in because Native API is disabled.", localizationBundle: .module)
     case .featureDisabled:
-      throw ClerkClientError(message: "Unable to use biometric sign-in because it is disabled.")
+      throw ClerkClientError(message: "Unable to use biometric sign-in because it is disabled.", localizationBundle: .module)
     default:
-      throw ClerkClientError(message: "Biometric sign-in is unavailable.")
+      throw ClerkClientError(message: "Biometric sign-in is unavailable.", localizationBundle: .module)
     }
   }
 
@@ -378,7 +410,7 @@ extension BiometricCredentials {
   ) async throws -> LocalCredentialResult<BiometricCredentialLocalRecord> {
     switch try localCredentialCandidates(id: id, identifierHint: identifierHint, userID: userID) {
     case let .available(supportedCredentials):
-      guard Clerk.shared.session?.status == .active else {
+      guard Clerk.shared.activeSession != nil else {
         return .available(supportedCredentials[0])
       }
 
@@ -398,7 +430,7 @@ extension BiometricCredentials {
         if let biometricCredentials {
           activeUserBiometricCredentials = biometricCredentials
         } else {
-          let fetchedBiometricCredentials = try await biometricCredentialService.list()
+          let fetchedBiometricCredentials = try await transport.send(BiometricCredentialAPI.list()).value.response
           biometricCredentials = fetchedBiometricCredentials
           activeUserBiometricCredentials = fetchedBiometricCredentials
         }
@@ -533,10 +565,10 @@ extension BiometricCredentials {
         }
       )
     } catch {
-      _ = try? await biometricCredentialService.revoke(
+      _ = try? await transport.send(BiometricCredentialAPI.revoke(
         biometricCredentialId: biometricCredential.id,
         sessionId: sessionId
-      )
+      ))
       throw error
     }
   }
@@ -566,12 +598,12 @@ extension BiometricCredentials {
 
   private func biometricCredentialChallenge(from signIn: SignIn) throws -> BiometricCredentialChallenge {
     guard let biometricCredentialChallenge = signIn.firstFactorVerification?.biometricCredentialChallenge else {
-      throw ClerkClientError(message: "Biometric sign-in did not return a challenge.")
+      throw ClerkClientError(message: "Biometric sign-in did not return a challenge.", localizationBundle: .module)
     }
     return biometricCredentialChallenge
   }
 
-  private func handleBiometricSignInError(
+  func handleBiometricCredentialError(
     _ error: Error,
     localCredential: BiometricCredentialLocalRecord
   ) -> Error {
@@ -580,7 +612,7 @@ extension BiometricCredentials {
     }
 
     try? deleteLocalCredential(localCredential)
-    return ClerkClientError(message: "This device is no longer trusted. Sign in another way to enroll it again.")
+    return ClerkClientError(message: "This device is no longer trusted. Sign in another way to enroll it again.", localizationBundle: .module)
   }
 }
 
@@ -612,6 +644,7 @@ extension Error {
 
 private enum BiometricCredentialAPIError {
   static let formResourceNotFoundCode = "form_resource_not_found"
+  static let resourceNotFoundCode = "resource_not_found"
   static let biometricCredentialNotRegisteredCode = "trusted_device_not_registered"
   static let biometricCredentialIDParamName = "trusted_device_id"
   static let nativeAPIDisabledCode = "native_api_disabled"

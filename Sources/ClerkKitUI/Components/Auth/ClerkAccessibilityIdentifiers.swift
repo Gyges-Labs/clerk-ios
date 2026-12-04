@@ -58,6 +58,7 @@ enum ClerkAccessibilityIdentifiers {
     enum Mfa {
       static let smsCode = "clerk.userProfile.mfa.smsCode"
       static let authenticatorApp = "clerk.userProfile.mfa.authenticatorApp"
+      static let backupCodes = "clerk.userProfile.mfa.backupCodes"
       static let smsPhoneNumberRow = "clerk.userProfile.mfa.sms.phoneNumber"
       static let smsContinue = "clerk.userProfile.mfa.sms.continue"
       static let smsAddPhone = "clerk.userProfile.mfa.sms.addPhone"
@@ -143,6 +144,10 @@ enum ClerkAccessibilityIdentifiers {
   }
 
   enum Organization {
+    enum Switcher {
+      static let doneButton = "clerk.organization.switcher.done"
+    }
+
     enum AccountList {
       static let createOrganizationButton = "clerk.organization.accountList.createOrganization"
       static let acceptedInvitationButton = "clerk.organization.accountList.invitation.accepted"

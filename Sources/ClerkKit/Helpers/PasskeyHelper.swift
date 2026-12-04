@@ -6,7 +6,6 @@
 
 import AuthenticationServices
 import Foundation
-import os
 
 final class PasskeyHelper: NSObject {
   @MainActor
@@ -72,7 +71,8 @@ final class PasskeyHelper: NSObject {
   func credentialAssertionRequest(
     challenge: Data,
     relyingPartyIdentifier: String? = nil,
-    allowedCredentialIDs: [Data] = []
+    allowedCredentialIDs: [Data] = [],
+    userVerification: String? = nil
   ) -> ASAuthorizationPlatformPublicKeyCredentialAssertionRequest {
     let publicKeyCredentialProvider = publicKeyCredentialProvider(
       relyingPartyIdentifier: relyingPartyIdentifier
@@ -82,9 +82,14 @@ final class PasskeyHelper: NSObject {
     assertionRequest.allowedCredentials = allowedCredentialIDs.map {
       ASAuthorizationPlatformPublicKeyCredentialDescriptor(credentialID: $0)
     }
+    if let userVerification {
+      assertionRequest.userVerificationPreference = ASAuthorizationPublicKeyCredentialUserVerificationPreference(rawValue: userVerification)
+    }
     return assertionRequest
   }
 
+  @available(iOSApplicationExtension, unavailable)
+  @available(tvOSApplicationExtension, unavailable)
   @MainActor
   private func performAuthorization(
     requests: [ASAuthorizationRequest],
@@ -118,17 +123,21 @@ final class PasskeyHelper: NSObject {
     )
   }
 
+  @available(iOSApplicationExtension, unavailable)
+  @available(tvOSApplicationExtension, unavailable)
   @MainActor
   func signIn(
     challenge: Data,
     relyingPartyIdentifier: String? = nil,
     allowedCredentialIDs: [Data] = [],
+    userVerification: String? = nil,
     preferImmediatelyAvailableCredentials: Bool
   ) async throws -> ASAuthorization {
     let assertionRequest = credentialAssertionRequest(
       challenge: challenge,
       relyingPartyIdentifier: relyingPartyIdentifier,
-      allowedCredentialIDs: allowedCredentialIDs
+      allowedCredentialIDs: allowedCredentialIDs,
+      userVerification: userVerification
     )
 
     return try await performAuthorization(requests: [assertionRequest]) { authController in
@@ -156,16 +165,19 @@ final class PasskeyHelper: NSObject {
   }
 
   #if os(iOS) && !targetEnvironment(macCatalyst)
+  @available(iOSApplicationExtension, unavailable)
   @MainActor
   func beginAutoFillAssistedPasskeySignIn(
     challenge: Data,
     relyingPartyIdentifier: String? = nil,
-    allowedCredentialIDs: [Data] = []
+    allowedCredentialIDs: [Data] = [],
+    userVerification: String? = nil
   ) async throws -> ASAuthorization {
     let assertionRequest = credentialAssertionRequest(
       challenge: challenge,
       relyingPartyIdentifier: relyingPartyIdentifier,
-      allowedCredentialIDs: allowedCredentialIDs
+      allowedCredentialIDs: allowedCredentialIDs,
+      userVerification: userVerification
     )
 
     return try await performAuthorization(requests: [assertionRequest]) { authController in
@@ -175,12 +187,12 @@ final class PasskeyHelper: NSObject {
   #endif
 
   @MainActor
-  func createPasskey(
+  func credentialRegistrationRequest(
     challenge: Data,
     name: String,
     userId: Data,
     relyingPartyIdentifier: String? = nil
-  ) async throws -> ASAuthorization {
+  ) -> ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest {
     let publicKeyCredentialProvider = publicKeyCredentialProvider(
       relyingPartyIdentifier: relyingPartyIdentifier
     )
@@ -189,6 +201,25 @@ final class PasskeyHelper: NSObject {
       challenge: challenge,
       name: name,
       userID: userId
+    )
+    registrationRequest.userVerificationPreference = .required
+    return registrationRequest
+  }
+
+  @available(iOSApplicationExtension, unavailable)
+  @available(tvOSApplicationExtension, unavailable)
+  @MainActor
+  func createPasskey(
+    challenge: Data,
+    name: String,
+    userId: Data,
+    relyingPartyIdentifier: String? = nil
+  ) async throws -> ASAuthorization {
+    let registrationRequest = credentialRegistrationRequest(
+      challenge: challenge,
+      name: name,
+      userId: userId,
+      relyingPartyIdentifier: relyingPartyIdentifier
     )
 
     return try await performAuthorization(requests: [registrationRequest]) { authController in
@@ -225,37 +256,17 @@ final class PasskeyHelper: NSObject {
 extension PasskeyHelper: ASAuthorizationControllerDelegate {
   @MainActor
   func authorizationController(controller _: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
-    let logger = Logger()
     switch authorization.credential {
-    case let credentialRegistration as ASAuthorizationPlatformPublicKeyCredentialRegistration:
-      logger.log("A new passkey was registered: \(credentialRegistration)")
-      // Verify the attestationObject and clientDataJSON with your service.
-      // The attestationObject contains the user's new public key to store and use for subsequent sign-ins.
-      // let attestationObject = credentialRegistration.rawAttestationObject
-      // let clientDataJSON = credentialRegistration.rawClientDataJSON
-
-      // After the server verifies the registration and creates the user account, sign in the user with the new account.
-      complete(with: authorization)
-    case let credentialAssertion as ASAuthorizationPlatformPublicKeyCredentialAssertion:
-      logger.log("A passkey was used to sign in: \(credentialAssertion)")
-      // Verify the below signature and clientDataJSON with your service for the given userID.
-      // let signature = credentialAssertion.signature
-      // let clientDataJSON = credentialAssertion.rawClientDataJSON
-      // let userID = credentialAssertion.userID
-
-      // After the server verifies the assertion, sign in the user.
-      complete(with: authorization)
-    case let passwordCredential as ASPasswordCredential:
-      logger.log("A password was provided: \(passwordCredential)")
-      // Verify the userName and password with your service.
-      // let userName = passwordCredential.user
-      // let password = passwordCredential.password
-
-      // After the server verifies the userName and password, sign in the user.
-      complete(with: authorization)
+    case is ASAuthorizationPlatformPublicKeyCredentialRegistration:
+      ClerkLogger.debug("A new passkey was registered")
+    case is ASAuthorizationPlatformPublicKeyCredentialAssertion:
+      ClerkLogger.debug("A passkey was used")
+    case is ASPasswordCredential:
+      ClerkLogger.debug("A password was provided")
     default:
-      fatalError("Received unknown authorization type.")
+      ClerkLogger.debug("Received an unexpected credential: \(type(of: authorization.credential))")
     }
+    complete(with: authorization)
   }
 
   @MainActor
@@ -264,6 +275,8 @@ extension PasskeyHelper: ASAuthorizationControllerDelegate {
   }
 }
 
+@available(iOSApplicationExtension, unavailable)
+@available(tvOSApplicationExtension, unavailable)
 extension PasskeyHelper: ASAuthorizationControllerPresentationContextProviding {
   @MainActor
   func presentationAnchor(for _: ASAuthorizationController) -> ASPresentationAnchor {

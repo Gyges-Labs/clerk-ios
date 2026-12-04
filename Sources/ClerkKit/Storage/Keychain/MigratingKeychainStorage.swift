@@ -1,15 +1,16 @@
 import Foundation
 
 struct MigratingKeychainStorage: KeychainStorage {
-  private let primary: any KeychainStorage
-  private let fallback: any KeychainStorage
+  let primary: any KeychainStorage
+  let fallbacks: [any KeychainStorage]
 
-  init(
-    primary: any KeychainStorage,
-    fallback: any KeychainStorage
-  ) {
+  init(primary: any KeychainStorage, fallbacks: [any KeychainStorage]) {
     self.primary = primary
-    self.fallback = fallback
+    self.fallbacks = fallbacks
+  }
+
+  init(primary: any KeychainStorage, fallback: any KeychainStorage) {
+    self.init(primary: primary, fallbacks: [fallback])
   }
 
   func set(_ data: Data, forKey key: String) throws {
@@ -21,32 +22,27 @@ struct MigratingKeychainStorage: KeychainStorage {
       return data
     }
 
-    guard let fallbackData = try fallback.data(forKey: key) else {
-      return nil
-    }
+    for fallback in fallbacks {
+      guard let fallbackData = try fallback.data(forKey: key) else {
+        continue
+      }
 
-    do {
-      try primary.set(fallbackData, forKey: key)
-    } catch {
+      try? primary.set(fallbackData, forKey: key)
       return fallbackData
     }
 
-    return fallbackData
+    return nil
   }
 
   func deleteItem(forKey key: String) throws {
     var deletionError: Error?
 
-    do {
-      try primary.deleteItem(forKey: key)
-    } catch {
-      deletionError = error
-    }
-
-    do {
-      try fallback.deleteItem(forKey: key)
-    } catch {
-      deletionError = deletionError ?? error
+    for storage in [primary] + fallbacks {
+      do {
+        try storage.deleteItem(forKey: key)
+      } catch {
+        deletionError = deletionError ?? error
+      }
     }
 
     if let deletionError {
@@ -55,10 +51,6 @@ struct MigratingKeychainStorage: KeychainStorage {
   }
 
   func hasItem(forKey key: String) throws -> Bool {
-    if try primary.hasItem(forKey: key) {
-      return true
-    }
-
-    return try fallback.hasItem(forKey: key)
+    try ([primary] + fallbacks).contains { try $0.hasItem(forKey: key) }
   }
 }

@@ -104,6 +104,7 @@ final class WebAuthentication: NSObject {
     completeSession(identifier: identifier, with: nil, error: CancellationError())
   }
 
+  @available(iOSApplicationExtension, unavailable)
   private func beginSession(identifier sessionIdentifier: Int, continuation: CheckedContinuation<URL, any Error>) {
     guard Self.activeSession == nil else {
       continuation.resume(throwing: ClerkClientError(message: "A web authentication session is already in progress.", localizationBundle: .module))
@@ -159,6 +160,7 @@ final class WebAuthentication: NSObject {
     }
   }
 
+  @available(iOSApplicationExtension, unavailable)
   func start() async throws -> URL {
     let sessionIdentifier = Self.makeSessionIdentifier()
 
@@ -173,16 +175,6 @@ final class WebAuthentication: NSObject {
     }
   }
 
-  static func finishWithDeeplinkUrl(url: URL) {
-    #if targetEnvironment(macCatalyst)
-    // mac catalyst web auth window doesn't close without
-    // this when the callback is intercepted as a universal link
-    activeSession?.session.cancel()
-    #endif
-
-    completeSession(with: url, error: nil, suppressForegroundRefresh: true)
-  }
-
   static func cancelCurrentSession() {
     cancelSession()
   }
@@ -194,6 +186,7 @@ final class WebAuthentication: NSObject {
 }
 
 #if !os(watchOS) && !os(tvOS)
+@available(iOSApplicationExtension, unavailable)
 extension WebAuthentication: ASWebAuthenticationPresentationContextProviding {
   @MainActor
   func presentationAnchor(for _: ASWebAuthenticationSession) -> ASPresentationAnchor {

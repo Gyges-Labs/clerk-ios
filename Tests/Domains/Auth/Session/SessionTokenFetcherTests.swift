@@ -1,11 +1,12 @@
 @testable import ClerkKit
 import ConcurrencyExtras
 import Foundation
+import Mocker
 import Testing
 
 @MainActor
 @Suite(.serialized)
-struct SessionServiceAndTokenFetcherTests {
+struct SessionAPIAndTokenFetcherTests {
   init() {
     configureClerkForTesting()
     Clerk.shared.cleanupManagers()
@@ -21,24 +22,25 @@ struct SessionServiceAndTokenFetcherTests {
       FetchTokenScenario(template: "firebase"),
     ]
   )
-  func fetchTokenUsesSessionServiceFetchToken(
+  func fetchTokenSendsSessionTemplateAndParams(
     scenario: FetchTokenScenario
   ) async throws {
-    await SessionTokensCache.shared.clear()
+    SessionTemplateTokensCache.shared.clear()
     let session = Session.mock
     let captured = LockIsolated<(
       sessionId: String,
       template: String?,
       params: SessionTokenRequestParams?
     )?>(nil)
-    let service = MockSessionService(fetchToken: { sessionId, template, params in
+    let transport = FakeTransport.mockDefaults()
+    transport.stubSessionToken { sessionId, template, params in
       captured.setValue((sessionId: sessionId, template: template, params: params))
       return .mock
-    })
+    }
 
     Clerk.shared.dependencies = MockDependencyContainer(
       apiClient: createMockAPIClient(),
-      sessionService: service
+      transport: transport
     )
 
     _ = try await SessionTokenFetcher.shared.fetchToken(
@@ -60,17 +62,19 @@ struct SessionServiceAndTokenFetcherTests {
 
   @Test
   func fetchTokenCachesFetchedToken() async throws {
-    await SessionTokensCache.shared.clear()
+    SessionTemplateTokensCache.shared.clear()
     let session = Session.mock
+    configureCurrentState(session: session, sessionMinterEnabled: false)
     let template = UUID().uuidString
     let tokenResource = TokenResource(jwt: "jwt_123")
-    let service = MockSessionService(fetchToken: { _, _, _ in
+    let transport = FakeTransport.mockDefaults()
+    transport.stubSessionToken { _, _, _ in
       tokenResource
-    })
+    }
 
     Clerk.shared.dependencies = MockDependencyContainer(
       apiClient: createMockAPIClient(),
-      sessionService: service
+      transport: transport
     )
 
     _ = try await SessionTokenFetcher.shared.fetchToken(
@@ -78,7 +82,7 @@ struct SessionServiceAndTokenFetcherTests {
       options: .init(template: template, skipCache: true)
     )
 
-    let cachedToken = await SessionTokensCache.shared.getToken(
+    let cachedToken = SessionTemplateTokensCache.shared.getToken(
       cacheKey: session.tokenCacheKey(template: template)
     )
     #expect(cachedToken == tokenResource)
@@ -87,7 +91,7 @@ struct SessionServiceAndTokenFetcherTests {
   @Test
   func templateTokenCacheIsPartitionedByActiveOrganization() async throws {
     await SessionTokenFetcher.shared.reset()
-    await SessionTokensCache.shared.clear()
+    SessionTemplateTokensCache.shared.clear()
 
     let template = "firebase"
     var previousSession = Session.mock
@@ -99,7 +103,7 @@ struct SessionServiceAndTokenFetcherTests {
       issuedAt: 100,
       signature: "previous"
     )
-    await SessionTokensCache.shared.insertToken(
+    SessionTemplateTokensCache.shared.insertToken(
       previousToken,
       cacheKey: previousSession.tokenCacheKey(template: template)
     )
@@ -115,13 +119,14 @@ struct SessionServiceAndTokenFetcherTests {
       signature: "updated"
     )
     let callCount = LockIsolated(0)
-    let service = MockSessionService(fetchToken: { _, _, _ in
+    let transport = FakeTransport.mockDefaults()
+    transport.stubSessionToken { _, _, _ in
       callCount.withValue { $0 += 1 }
       return updatedToken
-    })
+    }
     Clerk.shared.dependencies = MockDependencyContainer(
       apiClient: createMockAPIClient(),
-      sessionService: service
+      transport: transport
     )
 
     let result = try await SessionTokenFetcher.shared.getToken(
@@ -135,40 +140,41 @@ struct SessionServiceAndTokenFetcherTests {
       previousSession.tokenCacheKey(template: template)
         != updatedSession.tokenCacheKey(template: template)
     )
-    #expect(await SessionTokensCache.shared.getToken(
+    #expect(SessionTemplateTokensCache.shared.getToken(
       cacheKey: previousSession.tokenCacheKey(template: template)
     ) == previousToken)
-    #expect(await SessionTokensCache.shared.getToken(
+    #expect(SessionTemplateTokensCache.shared.getToken(
       cacheKey: updatedSession.tokenCacheKey(template: template)
     ) == updatedToken)
   }
 
-  @Test
-  func invalidationPreventsInFlightResponseFromRestoringCachedToken() async throws {
+  @Test(arguments: [nil, "firebase"] as [String?])
+  func invalidationPreventsInFlightResponseFromRestoringToken(template: String?) async throws {
     await SessionTokenFetcher.shared.reset()
-    await SessionTokensCache.shared.clear()
+    SessionTemplateTokensCache.shared.clear()
 
     let session = Session.mock
-    let response = TokenResource(jwt: "late.jwt.response")
+    let response = try token(sessionId: session.id, organizationId: nil, originIssuedAt: 100, issuedAt: 100)
     configureCurrentState(session: session, sessionMinterEnabled: false)
-    let generationBeforeRequest = await SessionTokensCache.shared.generation(
+    let generationBeforeRequest = Clerk.shared.identityController.sessionTokenGeneration(
       sessionId: session.id
     )
 
     let requestGate = SessionTokenFetchGate()
-    let service = MockSessionService(fetchToken: { _, _, _ in
+    let transport = FakeTransport.mockDefaults()
+    transport.stubSessionToken { _, _, _ in
       await requestGate.suspend()
       return response
-    })
+    }
     Clerk.shared.dependencies = MockDependencyContainer(
       apiClient: createMockAPIClient(),
-      sessionService: service
+      transport: transport
     )
 
     let request = Task {
       try await SessionTokenFetcher.shared.getToken(
         session,
-        options: .init(skipCache: true)
+        options: .init(template: template, skipCache: true)
       )
     }
     defer {
@@ -182,26 +188,25 @@ struct SessionServiceAndTokenFetcherTests {
       await SessionTokenFetcher.shared.forcedTokenTasks.isEmpty == false
     }
     let registeredTask = await SessionTokenFetcher.shared.forcedTokenTasks.values.first
-    let registeredGeneration = try #require(registeredTask?.cacheGeneration)
+    let registeredGeneration = try #require(registeredTask?.tokenGeneration)
     #expect(registeredGeneration == generationBeforeRequest)
 
-    await SessionTokensCache.shared.removeTokens(sessionId: session.id)
+    Clerk.shared.identityController.invalidateSessionTokens(sessionId: session.id)
     await requestGate.resume()
 
     #expect(try await request.value == response)
-    #expect(await SessionTokensCache.shared.getToken(
-      cacheKey: session.tokenCacheKey(template: nil)
-    ) == nil)
+    #expect(Clerk.shared.session?.lastActiveToken == nil)
+    #expect(SessionTemplateTokensCache.shared.getToken(cacheKey: session.tokenCacheKey(template: template)) == nil)
   }
 
-  @Test
-  func invalidatedInFlightTaskIsCancelledAndReplaced() async throws {
+  @Test(arguments: [false, true])
+  func invalidatedInFlightTaskIsCancelledAndReplaced(fenceClientResponses: Bool) async throws {
     await SessionTokenFetcher.shared.reset()
-    await SessionTokensCache.shared.clear()
+    SessionTemplateTokensCache.shared.clear()
 
     let session = Session.mock
     let staleResponse = TokenResource(jwt: "stale.jwt.response")
-    let freshResponse = TokenResource(jwt: "fresh.jwt.response")
+    let freshResponse = try token(sessionId: session.id, organizationId: nil, originIssuedAt: 200, issuedAt: 200)
     configureCurrentState(session: session, sessionMinterEnabled: false)
 
     let firstCallStarted = AsyncStream<Void>.makeStream(
@@ -218,7 +223,8 @@ struct SessionServiceAndTokenFetcherTests {
     let firstGate = SessionTokenFetchGate()
     let secondGate = SessionTokenFetchGate()
     let callCount = LockIsolated(0)
-    let service = MockSessionService(fetchToken: { _, _, _ in
+    let transport = FakeTransport.mockDefaults()
+    transport.stubSessionToken { _, _, _ in
       let callIndex = callCount.withValue { count in
         defer { count += 1 }
         return count
@@ -236,10 +242,10 @@ struct SessionServiceAndTokenFetcherTests {
       default:
         return TokenResource(jwt: "unexpected.jwt.response")
       }
-    })
+    }
     Clerk.shared.dependencies = MockDependencyContainer(
       apiClient: createMockAPIClient(),
-      sessionService: service
+      transport: transport
     )
 
     let first = Task {
@@ -258,8 +264,12 @@ struct SessionServiceAndTokenFetcherTests {
     let originalTask = await SessionTokenFetcher.shared.tokenTasks[cacheKey]
     let originalTaskId = try #require(originalTask?.id)
 
-    await SessionTokensCache.shared.removeTokens(sessionId: session.id)
-    let currentGeneration = await SessionTokensCache.shared.generation(
+    if fenceClientResponses {
+      Clerk.shared.identityController.fenceClientResponses()
+    } else {
+      Clerk.shared.identityController.invalidateSessionTokens(sessionId: session.id)
+    }
+    let currentGeneration = Clerk.shared.identityController.sessionTokenGeneration(
       sessionId: session.id
     )
 
@@ -277,7 +287,7 @@ struct SessionServiceAndTokenFetcherTests {
 
     let replacementTask = await SessionTokenFetcher.shared.tokenTasks[cacheKey]
     #expect(replacementTask?.id != originalTaskId)
-    #expect(replacementTask?.cacheGeneration == currentGeneration)
+    #expect(replacementTask?.tokenGeneration == currentGeneration)
 
     await firstGate.resume()
     await #expect(throws: CancellationError.self) {
@@ -287,13 +297,13 @@ struct SessionServiceAndTokenFetcherTests {
     await secondGate.resume()
     #expect(try await second.value == freshResponse)
     #expect(callCount.value == 2)
-    #expect(await SessionTokensCache.shared.getToken(cacheKey: cacheKey) == freshResponse)
+    #expect(Clerk.shared.session?.lastActiveToken == freshResponse)
   }
 
   @Test
   func retainedSessionDoesNotRehydrateInvalidatedSnapshot() async throws {
     await SessionTokenFetcher.shared.reset()
-    await SessionTokensCache.shared.clear()
+    SessionTemplateTokensCache.shared.clear()
 
     var session = Session.mock
     let snapshotToken = try token(
@@ -313,7 +323,7 @@ struct SessionServiceAndTokenFetcherTests {
     session.lastActiveToken = snapshotToken
     configureCurrentState(session: session, sessionMinterEnabled: true)
 
-    await SessionTokensCache.shared.removeTokens(sessionId: session.id)
+    Clerk.shared.identityController.invalidateSessionTokens(sessionId: session.id)
     var signedOutClient = Client.mock
     signedOutClient.sessions = []
     signedOutClient.lastActiveSessionId = nil
@@ -321,14 +331,15 @@ struct SessionServiceAndTokenFetcherTests {
 
     let callCount = LockIsolated(0)
     let capturedParams = LockIsolated<SessionTokenRequestParams?>(nil)
-    let service = MockSessionService(fetchToken: { _, _, params in
+    let transport = FakeTransport.mockDefaults()
+    transport.stubSessionToken { _, _, params in
       callCount.withValue { $0 += 1 }
       capturedParams.setValue(params)
       return serverToken
-    })
+    }
     Clerk.shared.dependencies = MockDependencyContainer(
       apiClient: createMockAPIClient(),
-      sessionService: service
+      transport: transport
     )
 
     let result = try await SessionTokenFetcher.shared.getToken(session)
@@ -336,15 +347,13 @@ struct SessionServiceAndTokenFetcherTests {
     #expect(result == serverToken)
     #expect(callCount.value == 1)
     #expect(capturedParams.value?.token == nil)
-    #expect(await SessionTokensCache.shared.getToken(
-      cacheKey: session.tokenCacheKey(template: nil)
-    ) == serverToken)
+    #expect(Clerk.shared.session == nil)
   }
 
   @Test
   func nonActiveSessionDoesNotReturnExistingCachedToken() async throws {
     await SessionTokenFetcher.shared.reset()
-    await SessionTokensCache.shared.clear()
+    SessionTemplateTokensCache.shared.clear()
 
     let session = Session.mock
     let cachedToken = try token(
@@ -363,11 +372,10 @@ struct SessionServiceAndTokenFetcherTests {
     )
     configureCurrentState(session: session, sessionMinterEnabled: true)
 
-    await SessionTokensCache.shared.removeTokens(sessionId: session.id)
-    await SessionTokensCache.shared.insertToken(
-      cachedToken,
-      cacheKey: session.tokenCacheKey(template: nil)
-    )
+    Clerk.shared.identityController.invalidateSessionTokens(sessionId: session.id)
+    var current = session
+    current.lastActiveToken = cachedToken
+    configureCurrentState(session: current, sessionMinterEnabled: true)
     var signedOutClient = Client.mock
     signedOutClient.sessions = []
     signedOutClient.lastActiveSessionId = nil
@@ -375,14 +383,15 @@ struct SessionServiceAndTokenFetcherTests {
 
     let callCount = LockIsolated(0)
     let capturedParams = LockIsolated<SessionTokenRequestParams?>(nil)
-    let service = MockSessionService(fetchToken: { _, _, params in
+    let transport = FakeTransport.mockDefaults()
+    transport.stubSessionToken { _, _, params in
       callCount.withValue { $0 += 1 }
       capturedParams.setValue(params)
       return serverToken
-    })
+    }
     Clerk.shared.dependencies = MockDependencyContainer(
       apiClient: createMockAPIClient(),
-      sessionService: service
+      transport: transport
     )
 
     let result = try await SessionTokenFetcher.shared.getToken(session)
@@ -395,7 +404,7 @@ struct SessionServiceAndTokenFetcherTests {
   @Test
   func concurrentNonActiveSessionFetchesShareRequest() async throws {
     await SessionTokenFetcher.shared.reset()
-    await SessionTokensCache.shared.clear()
+    SessionTemplateTokensCache.shared.clear()
 
     let session = Session.mock
     let serverToken = try token(
@@ -415,24 +424,25 @@ struct SessionServiceAndTokenFetcherTests {
     let requestStarted = AsyncStream<Void>.makeStream(
       bufferingPolicy: .bufferingNewest(1)
     )
-    let secondCallerStarted = AsyncStream<Void>.makeStream(
+    let requestShared = AsyncStream<Void>.makeStream(
       bufferingPolicy: .bufferingNewest(1)
     )
     let requestGate = SessionTokenFetchGate()
     defer {
       requestStarted.continuation.finish()
-      secondCallerStarted.continuation.finish()
+      requestShared.continuation.finish()
     }
-    let service = MockSessionService(fetchToken: { _, _, _ in
+    let transport = FakeTransport.mockDefaults()
+    transport.stubSessionToken { _, _, _ in
       callCount.withValue { $0 += 1 }
       requestStarted.continuation.yield()
       await requestGate.suspend()
       try Task.checkCancellation()
       return serverToken
-    })
+    }
     Clerk.shared.dependencies = MockDependencyContainer(
       apiClient: createMockAPIClient(),
-      sessionService: service
+      transport: transport
     )
 
     let first = Task {
@@ -452,13 +462,15 @@ struct SessionServiceAndTokenFetcherTests {
     let originalTaskId = try #require(originalTask?.id)
 
     let second = Task {
-      secondCallerStarted.continuation.yield()
-      return try await SessionTokenFetcher.shared.getToken(session)
+      try await SessionTokenFetcher.shared.getToken(session, onInFlightTaskShared: { taskId in
+        #expect(taskId == originalTaskId)
+        requestShared.continuation.yield()
+      })
     }
     defer { second.cancel() }
     try await waitForSignal(
-      secondCallerStarted.stream,
-      message: "Timed out waiting for the second inactive-session caller to start."
+      requestShared.stream,
+      message: "Timed out waiting for the second inactive-session caller to share the request."
     )
 
     let sharedTask = await SessionTokenFetcher.shared.tokenTasks[cacheKey]
@@ -473,121 +485,93 @@ struct SessionServiceAndTokenFetcherTests {
   }
 
   @Test
-  func transitionedActiveSessionCanHydrateCanonicalSnapshot() async throws {
-    await SessionTokenFetcher.shared.reset()
-    await SessionTokensCache.shared.clear()
-
+  func invalidatedActiveSnapshotRequiresRefresh() async throws {
     var session = Session.mock
-    let snapshotToken = try token(
-      sessionId: session.id,
-      organizationId: nil,
-      originIssuedAt: 200,
-      issuedAt: 200,
-      signature: "transitioned"
-    )
-    session.lastActiveToken = snapshotToken
+    session.lastActiveToken = try token(sessionId: session.id, organizationId: nil, originIssuedAt: 100, issuedAt: 100)
     configureCurrentState(session: session, sessionMinterEnabled: true)
-    await SessionTokensCache.shared.removeTokens(sessionId: session.id)
-
+    Clerk.shared.identityController.invalidateSessionTokens(sessionId: session.id)
+    let refreshed = try token(sessionId: session.id, organizationId: nil, originIssuedAt: 200, issuedAt: 200)
     let callCount = LockIsolated(0)
-    let service = MockSessionService(fetchToken: { _, _, _ in
+    let transport = FakeTransport.mockDefaults()
+    transport.stubSessionToken { _, _, params in
+      #expect(params?.forceOrigin == "true")
       callCount.withValue { $0 += 1 }
-      return TokenResource(jwt: "unexpected.server.response")
-    })
-    Clerk.shared.dependencies = MockDependencyContainer(
-      apiClient: createMockAPIClient(),
-      sessionService: service
-    )
-
-    let result = try await SessionTokenFetcher.shared.getToken(session)
-
-    #expect(result == snapshotToken)
-    #expect(callCount.value == 0)
-    #expect(await SessionTokensCache.shared.getToken(
-      cacheKey: session.tokenCacheKey(template: nil)
-    ) == snapshotToken)
+      return refreshed
+    }
+    Clerk.shared.dependencies = MockDependencyContainer(apiClient: createMockAPIClient(), transport: transport)
+    #expect(try await SessionTokenFetcher.shared.getToken(session) == refreshed)
+    #expect(try await SessionTokenFetcher.shared.getToken(session) == refreshed)
+    #expect(callCount.value == 1)
+    #expect(Clerk.shared.session?.lastActiveToken == refreshed)
   }
 
   @Test
-  func removeTokensClearsAllTokensForOnlyThatSession() async {
-    let cache = SessionTokensCache()
+  func removeTokensClearsAllTokensForOnlyThatSession() {
+    let cache = SessionTemplateTokensCache()
     var session = Session.mock
     session.id = "sess_target"
     var otherSession = Session.mock
     otherSession.id = "sess_target2"
 
-    await cache.insertToken(
+    cache.insertToken(
       .init(jwt: "default.jwt"),
-      cacheKey: session.tokenCacheKey(template: nil)
+      cacheKey: session.tokenCacheKey(template: "secondary")
     )
-    await cache.insertToken(
+    cache.insertToken(
       .init(jwt: "template.jwt"),
       cacheKey: session.tokenCacheKey(template: "firebase")
     )
-    await cache.insertToken(
+    cache.insertToken(
       .init(jwt: "other.jwt"),
-      cacheKey: otherSession.tokenCacheKey(template: nil)
+      cacheKey: otherSession.tokenCacheKey(template: "secondary")
     )
 
-    await cache.removeTokens(sessionId: session.id)
+    cache.removeTokens(sessionId: session.id)
 
-    #expect(await cache.getToken(cacheKey: session.tokenCacheKey(template: nil)) == nil)
-    #expect(await cache.getToken(cacheKey: session.tokenCacheKey(template: "firebase")) == nil)
-    #expect(await cache.getToken(
-      cacheKey: otherSession.tokenCacheKey(template: nil)
+    #expect(cache.getToken(cacheKey: session.tokenCacheKey(template: "secondary")) == nil)
+    #expect(cache.getToken(cacheKey: session.tokenCacheKey(template: "firebase")) == nil)
+    #expect(cache.getToken(
+      cacheKey: otherSession.tokenCacheKey(template: "secondary")
     )?.jwt == "other.jwt")
   }
 
   @Test
-  func removeTokensRejectsWritesFromAnEarlierGeneration() async {
-    let cache = SessionTokensCache()
+  func invalidationRejectsDefaultTokenFromAnEarlierGeneration() throws {
     let session = Session.mock
-    let generation = await cache.generation(sessionId: session.id)
-
-    await cache.removeTokens(sessionId: session.id)
-    let storeResult = await cache.storeIfFresher(
-      .init(jwt: "late.jwt"),
-      cacheKey: session.tokenCacheKey(template: nil),
-      generation: generation
-    )
-    await cache.hydrate(
-      .init(jwt: "late.snapshot.jwt"),
-      cacheKey: session.tokenCacheKey(template: nil),
-      generation: generation
-    )
-
-    #expect(storeResult?.canonicalToken == nil)
-    #expect(await cache.getToken(cacheKey: session.tokenCacheKey(template: nil)) == nil)
+    configureCurrentState(session: session, sessionMinterEnabled: false)
+    let controller = Clerk.shared.identityController
+    let request = controller.makeSessionTokenRequest(for: session)
+    controller.invalidateSessionTokens(sessionId: session.id)
+    let late = try token(sessionId: session.id, organizationId: nil, originIssuedAt: 100, issuedAt: 100)
+    #expect(controller.updateSessionToken(late, for: request) == nil)
+    #expect(!controller.canReuseSessionToken(sessionId: session.id))
+    #expect(Clerk.shared.session?.lastActiveToken == nil)
   }
 
   @Test
-  func clearRejectsWritesFromAnEarlierGeneration() async {
-    let cache = SessionTokensCache()
+  func clearRejectsDefaultTokenFromAnEarlierGeneration() throws {
     let session = Session.mock
-    let generation = await cache.generation(sessionId: session.id)
-
-    await cache.clear()
-    let storeResult = await cache.storeIfFresher(
-      .init(jwt: "late.jwt"),
-      cacheKey: session.tokenCacheKey(template: nil),
-      generation: generation
-    )
-
-    #expect(storeResult?.canonicalToken == nil)
-    #expect(await cache.getToken(cacheKey: session.tokenCacheKey(template: nil)) == nil)
+    configureCurrentState(session: session, sessionMinterEnabled: false)
+    let controller = Clerk.shared.identityController
+    let request = controller.makeSessionTokenRequest(for: session)
+    controller.invalidateAllSessionTokens()
+    let late = try token(sessionId: session.id, organizationId: nil, originIssuedAt: 100, issuedAt: 100)
+    #expect(controller.updateSessionToken(late, for: request) == nil)
+    #expect(!controller.canReuseSessionToken(sessionId: session.id))
+    #expect(Clerk.shared.session?.lastActiveToken == nil)
   }
 
   @Test
-  func storingSameJWTDoesNotReportCanonicalTokenChange() async {
-    await SessionTokensCache.shared.clear()
+  func storingSameJWTDoesNotReportCanonicalTokenChange() {
+    SessionTemplateTokensCache.shared.clear()
     let cacheKey = UUID().uuidString
     let tokenResource = TokenResource(jwt: "jwt_123")
 
-    let initialStore = await SessionTokensCache.shared.storeIfFresher(
+    let initialStore = SessionTemplateTokensCache.shared.storeIfFresher(
       tokenResource,
       cacheKey: cacheKey
     )
-    let duplicateStore = await SessionTokensCache.shared.storeIfFresher(
+    let duplicateStore = SessionTemplateTokensCache.shared.storeIfFresher(
       tokenResource,
       cacheKey: cacheKey
     )
@@ -597,8 +581,8 @@ struct SessionServiceAndTokenFetcherTests {
   }
 
   @Test
-  func malformedIncomingTokenDoesNotReplaceCanonicalToken() async throws {
-    await SessionTokensCache.shared.clear()
+  func malformedIncomingTokenDoesNotReplaceCanonicalToken() throws {
+    SessionTemplateTokensCache.shared.clear()
     let cacheKey = UUID().uuidString
     let canonicalToken = try token(
       sessionId: "sess_test",
@@ -607,16 +591,16 @@ struct SessionServiceAndTokenFetcherTests {
       issuedAt: 100
     )
     let malformedToken = TokenResource(jwt: "malformed")
-    await SessionTokensCache.shared.insertToken(
+    SessionTemplateTokensCache.shared.insertToken(
       canonicalToken,
       cacheKey: cacheKey
     )
 
-    let storeResult = await SessionTokensCache.shared.storeIfFresher(
+    let storeResult = SessionTemplateTokensCache.shared.storeIfFresher(
       malformedToken,
       cacheKey: cacheKey
     )
-    let cachedToken = await SessionTokensCache.shared.getToken(cacheKey: cacheKey)
+    let cachedToken = SessionTemplateTokensCache.shared.getToken(cacheKey: cacheKey)
 
     #expect(storeResult.canonicalToken == canonicalToken)
     #expect(storeResult.didChangeCanonicalToken == false)
@@ -624,9 +608,9 @@ struct SessionServiceAndTokenFetcherTests {
   }
 
   @Test
-  func hydrationDoesNotReplaceCanonicalTokenOnTimestampTie() async throws {
+  func retainedSessionDoesNotReplaceCurrentTokenOnTimestampTie() async throws {
     await SessionTokenFetcher.shared.reset()
-    await SessionTokensCache.shared.clear()
+    SessionTemplateTokensCache.shared.clear()
 
     var session = Session.mock
     let snapshotToken = try token(
@@ -647,13 +631,14 @@ struct SessionServiceAndTokenFetcherTests {
     configureCurrentState(session: session, sessionMinterEnabled: true)
 
     let callCount = LockIsolated(0)
-    let service = MockSessionService(fetchToken: { _, _, _ in
+    let transport = FakeTransport.mockDefaults()
+    transport.stubSessionToken { _, _, _ in
       callCount.withValue { $0 += 1 }
       return mintedToken
-    })
+    }
     Clerk.shared.dependencies = MockDependencyContainer(
       apiClient: createMockAPIClient(),
-      sessionService: service
+      transport: transport
     )
 
     let forcedToken = try await SessionTokenFetcher.shared.getToken(
@@ -661,9 +646,7 @@ struct SessionServiceAndTokenFetcherTests {
       options: .init(skipCache: true)
     )
     let ordinaryToken = try await SessionTokenFetcher.shared.getToken(session)
-    let cachedToken = await SessionTokensCache.shared.getToken(
-      cacheKey: session.tokenCacheKey(template: nil)
-    )
+    let cachedToken = Clerk.shared.session?.lastActiveToken
 
     #expect(forcedToken == mintedToken)
     #expect(ordinaryToken == mintedToken)
@@ -672,37 +655,22 @@ struct SessionServiceAndTokenFetcherTests {
   }
 
   @Test
-  func hydrationAcceptsStrictlyFresherSessionSnapshot() async throws {
-    await SessionTokensCache.shared.clear()
-
-    let session = Session.mock
-    let cacheKey = session.tokenCacheKey(template: nil)
-    let cachedToken = try token(
-      sessionId: session.id,
-      organizationId: nil,
-      originIssuedAt: 100,
-      issuedAt: 100,
-      signature: "cached"
-    )
-    let snapshotToken = try token(
-      sessionId: session.id,
-      organizationId: nil,
-      originIssuedAt: 200,
-      issuedAt: 200,
-      signature: "snapshot"
-    )
-    await SessionTokensCache.shared.insertToken(cachedToken, cacheKey: cacheKey)
-
-    await SessionTokensCache.shared.hydrate(snapshotToken, cacheKey: cacheKey)
-
-    let canonicalToken = await SessionTokensCache.shared.getToken(cacheKey: cacheKey)
-    #expect(canonicalToken == snapshotToken)
+  func getTokenReadsAcceptedClientTokenThroughRetainedSession() async throws {
+    var retained = Session.mock
+    retained.lastActiveToken = try token(sessionId: retained.id, organizationId: nil, originIssuedAt: 100, issuedAt: 100)
+    configureCurrentState(session: retained, sessionMinterEnabled: true)
+    let newest = try token(sessionId: retained.id, organizationId: nil, originIssuedAt: 200, issuedAt: 200)
+    var client = try #require(Clerk.shared.client)
+    client.sessions[0].lastActiveToken = newest
+    Clerk.shared.applyResponseClient(client)
+    #expect(try await retained.getToken() == newest.jwt)
+    #expect(Clerk.shared.session?.lastActiveToken == newest)
   }
 
   @Test
-  func hydrationPreservesFresherExpiredTokenForNextMint() async throws {
+  func minterUsesCurrentExpiredTokenDespiteRetainedOlderSnapshot() async throws {
     await SessionTokenFetcher.shared.reset()
-    await SessionTokensCache.shared.clear()
+    SessionTemplateTokensCache.shared.clear()
 
     var session = Session.mock
     let snapshotToken = try token(
@@ -723,13 +691,13 @@ struct SessionServiceAndTokenFetcherTests {
     )
     session.lastActiveToken = snapshotToken
     configureCurrentState(session: session, sessionMinterEnabled: true)
-    await SessionTokensCache.shared.insertToken(
-      cachedToken,
-      cacheKey: session.tokenCacheKey(template: nil)
-    )
+    var current = session
+    current.lastActiveToken = cachedToken
+    configureCurrentState(session: current, sessionMinterEnabled: true)
 
     let captured = LockIsolated<SessionTokenRequestParams?>(nil)
-    let service = MockSessionService(fetchToken: { _, _, params in
+    let transport = FakeTransport.mockDefaults()
+    transport.stubSessionToken { _, _, params in
       captured.setValue(params)
       return try token(
         sessionId: session.id,
@@ -738,10 +706,10 @@ struct SessionServiceAndTokenFetcherTests {
         issuedAt: 300,
         signature: "response"
       )
-    })
+    }
     Clerk.shared.dependencies = MockDependencyContainer(
       apiClient: createMockAPIClient(),
-      sessionService: service
+      transport: transport
     )
 
     _ = try await SessionTokenFetcher.shared.getToken(session)
@@ -752,7 +720,7 @@ struct SessionServiceAndTokenFetcherTests {
 
   @Test
   func sessionMinterUsesLatestSessionTokenAndForcesOrigin() async throws {
-    await SessionTokensCache.shared.clear()
+    SessionTemplateTokensCache.shared.clear()
     let staleSession = Session.mock
     var currentSession = staleSession
     currentSession.lastActiveOrganizationId = "org_test"
@@ -766,7 +734,8 @@ struct SessionServiceAndTokenFetcherTests {
     configureCurrentState(session: currentSession, sessionMinterEnabled: true)
 
     let captured = LockIsolated<SessionTokenRequestParams?>(nil)
-    let service = MockSessionService(fetchToken: { _, _, params in
+    let transport = FakeTransport.mockDefaults()
+    transport.stubSessionToken { _, _, params in
       captured.setValue(params)
       return try token(
         sessionId: currentSession.id,
@@ -775,10 +744,10 @@ struct SessionServiceAndTokenFetcherTests {
         issuedAt: 200,
         signature: "response"
       )
-    })
+    }
     Clerk.shared.dependencies = MockDependencyContainer(
       apiClient: createMockAPIClient(),
-      sessionService: service
+      transport: transport
     )
 
     _ = try await SessionTokenFetcher.shared.fetchToken(
@@ -794,18 +763,19 @@ struct SessionServiceAndTokenFetcherTests {
 
   @Test
   func sessionMinterOmitsPreviousTokenOnFirstMint() async throws {
-    await SessionTokensCache.shared.clear()
+    SessionTemplateTokensCache.shared.clear()
     let session = Session.mock
     configureCurrentState(session: session, sessionMinterEnabled: true)
 
     let captured = LockIsolated<SessionTokenRequestParams?>(nil)
-    let service = MockSessionService(fetchToken: { _, _, params in
+    let transport = FakeTransport.mockDefaults()
+    transport.stubSessionToken { _, _, params in
       captured.setValue(params)
       return .mock
-    })
+    }
     Clerk.shared.dependencies = MockDependencyContainer(
       apiClient: createMockAPIClient(),
-      sessionService: service
+      transport: transport
     )
 
     _ = try await SessionTokenFetcher.shared.fetchToken(session)
@@ -817,7 +787,7 @@ struct SessionServiceAndTokenFetcherTests {
 
   @Test
   func disabledSessionMinterDoesNotPassTokenOrForceOrigin() async throws {
-    await SessionTokensCache.shared.clear()
+    SessionTemplateTokensCache.shared.clear()
     var session = Session.mock
     session.lastActiveOrganizationId = "org_test"
     session.lastActiveToken = try token(
@@ -829,13 +799,14 @@ struct SessionServiceAndTokenFetcherTests {
     configureCurrentState(session: session, sessionMinterEnabled: false)
 
     let captured = LockIsolated<SessionTokenRequestParams?>(nil)
-    let service = MockSessionService(fetchToken: { _, _, params in
+    let transport = FakeTransport.mockDefaults()
+    transport.stubSessionToken { _, _, params in
       captured.setValue(params)
       return .mock
-    })
+    }
     Clerk.shared.dependencies = MockDependencyContainer(
       apiClient: createMockAPIClient(),
-      sessionService: service
+      transport: transport
     )
 
     _ = try await SessionTokenFetcher.shared.fetchToken(
@@ -852,7 +823,7 @@ struct SessionServiceAndTokenFetcherTests {
   @Test
   func concurrentForcedRefreshesCannotRollBackCanonicalToken() async throws {
     await SessionTokenFetcher.shared.reset()
-    await SessionTokensCache.shared.clear()
+    SessionTemplateTokensCache.shared.clear()
 
     var session = Session.mock
     session.lastActiveToken = try token(
@@ -884,7 +855,8 @@ struct SessionServiceAndTokenFetcherTests {
       bufferingPolicy: .bufferingNewest(1)
     )
     defer { firstCallStarted.continuation.finish() }
-    let service = MockSessionService(fetchToken: { _, _, _ in
+    let transport = FakeTransport.mockDefaults()
+    transport.stubSessionToken { _, _, _ in
       let callIndex = callCount.withValue { count in
         defer { count += 1 }
         return count
@@ -895,10 +867,10 @@ struct SessionServiceAndTokenFetcherTests {
         return staleResponse
       }
       return freshResponse
-    })
+    }
     Clerk.shared.dependencies = MockDependencyContainer(
       apiClient: createMockAPIClient(),
-      sessionService: service
+      transport: transport
     )
 
     let first = Task {
@@ -926,12 +898,10 @@ struct SessionServiceAndTokenFetcherTests {
     let secondResult = try await second.value
     await firstCallGate.resume()
     let firstResult = try await first.value
-    let cachedToken = await SessionTokensCache.shared.getToken(
-      cacheKey: session.tokenCacheKey(template: nil)
-    )
+    let cachedToken = Clerk.shared.session?.lastActiveToken
 
     #expect(callCount.value == 2)
-    #expect(firstResult == staleResponse)
+    #expect(firstResult == freshResponse)
     #expect(secondResult == freshResponse)
     #expect(cachedToken == freshResponse)
   }
@@ -939,7 +909,7 @@ struct SessionServiceAndTokenFetcherTests {
   @Test
   func resetCancelsConcurrentForcedRefreshes() async throws {
     await SessionTokenFetcher.shared.reset()
-    await SessionTokensCache.shared.clear()
+    SessionTemplateTokensCache.shared.clear()
 
     let session = Session.mock
     configureCurrentState(session: session, sessionMinterEnabled: false)
@@ -950,16 +920,17 @@ struct SessionServiceAndTokenFetcherTests {
     )
     let requestGate = SessionTokenFetchGate()
     defer { callsStarted.continuation.finish() }
-    let service = MockSessionService(fetchToken: { _, _, _ in
+    let transport = FakeTransport.mockDefaults()
+    transport.stubSessionToken { _, _, _ in
       callCount.withValue { $0 += 1 }
       callsStarted.continuation.yield()
       await requestGate.suspend()
       try Task.checkCancellation()
       return .mock
-    })
+    }
     Clerk.shared.dependencies = MockDependencyContainer(
       apiClient: createMockAPIClient(),
-      sessionService: service
+      transport: transport
     )
 
     let first = Task {
@@ -1006,7 +977,7 @@ struct SessionServiceAndTokenFetcherTests {
   @Test
   func cancellingCallerCancelsForcedRefresh() async throws {
     await SessionTokenFetcher.shared.reset()
-    await SessionTokensCache.shared.clear()
+    SessionTemplateTokensCache.shared.clear()
 
     let session = Session.mock
     configureCurrentState(session: session, sessionMinterEnabled: false)
@@ -1016,15 +987,16 @@ struct SessionServiceAndTokenFetcherTests {
     )
     let requestGate = SessionTokenFetchGate()
     defer { callStarted.continuation.finish() }
-    let service = MockSessionService(fetchToken: { _, _, _ in
+    let transport = FakeTransport.mockDefaults()
+    transport.stubSessionToken { _, _, _ in
       callStarted.continuation.yield()
       await requestGate.suspend()
       try Task.checkCancellation()
       return .mock
-    })
+    }
     Clerk.shared.dependencies = MockDependencyContainer(
       apiClient: createMockAPIClient(),
-      sessionService: service
+      transport: transport
     )
 
     let request = Task {
@@ -1054,7 +1026,7 @@ struct SessionServiceAndTokenFetcherTests {
   @Test
   func completedRequestDoesNotClearReplacementTaskAfterReset() async throws {
     await SessionTokenFetcher.shared.reset()
-    await SessionTokensCache.shared.clear()
+    SessionTemplateTokensCache.shared.clear()
 
     let session = Session.mock
     let firstResponse = TokenResource(jwt: "first.jwt.value")
@@ -1075,7 +1047,8 @@ struct SessionServiceAndTokenFetcherTests {
     let firstGate = SessionTokenFetchGate()
     let secondGate = SessionTokenFetchGate()
     let callCount = LockIsolated(0)
-    let service = MockSessionService(fetchToken: { _, _, _ in
+    let transport = FakeTransport.mockDefaults()
+    transport.stubSessionToken { _, _, _ in
       let callIndex = callCount.withValue { count in
         defer { count += 1 }
         return count
@@ -1093,10 +1066,10 @@ struct SessionServiceAndTokenFetcherTests {
       default:
         return TokenResource(jwt: "unexpected.jwt.value")
       }
-    })
+    }
     Clerk.shared.dependencies = MockDependencyContainer(
       apiClient: createMockAPIClient(),
-      sessionService: service
+      transport: transport
     )
 
     let first = Task {
@@ -1130,11 +1103,8 @@ struct SessionServiceAndTokenFetcherTests {
     let replacementId = try #require(registeredReplacement?.id)
 
     await firstGate.resume()
-    do {
-      _ = try await first.value
-      Issue.record("Expected reset to cancel token request A.")
-    } catch is CancellationError {
-      // Expected.
+    await #expect(throws: CancellationError.self) {
+      try await first.value
     }
 
     let remainingTask = await SessionTokenFetcher.shared.tokenTasks[cacheKey]
@@ -1143,6 +1113,148 @@ struct SessionServiceAndTokenFetcherTests {
     await secondGate.resume()
     #expect(try await second.value == secondResponse)
     #expect(callCount.value == 2)
+  }
+
+  @Test(arguments: [nil, "firebase"] as [String?])
+  func cachedTokenExpiredOnTheServerIsRefetchedWhenTheDeviceClockIsBehind(template: String?) async throws {
+    let serverNow = Date.now.addingTimeInterval(300)
+    let session = prepareLiveTokenRequests()
+    defer { Clerk.shared.identityController.resetServerClock() }
+    let expired = try token(session: session, issuedAt: serverNow - 90, expiresAt: serverNow - 30, signature: "expired")
+    let fresh = try token(session: session, issuedAt: serverNow, expiresAt: serverNow + 60, signature: "fresh")
+
+    try registerTokenResponse(expired, session: session, template: template, serverDate: serverNow)
+    _ = try await SessionTokenFetcher.shared.getToken(session, options: .init(template: template))
+
+    try registerTokenResponse(fresh, session: session, template: template, serverDate: serverNow)
+    let result = try await SessionTokenFetcher.shared.getToken(session, options: .init(template: template))
+
+    #expect(result == fresh)
+  }
+
+  @Test
+  func anyClerkResponseTeachesTheServerClockToTheCachedTokenCheck() async throws {
+    let serverNow = Date.now.addingTimeInterval(300)
+    var session = prepareLiveTokenRequests()
+    defer { Clerk.shared.identityController.resetServerClock() }
+    let expired = try token(session: session, issuedAt: serverNow - 90, expiresAt: serverNow - 30, signature: "expired")
+    let fresh = try token(session: session, issuedAt: serverNow, expiresAt: serverNow + 60, signature: "fresh")
+    session.lastActiveToken = expired
+    configureCurrentState(session: session, sessionMinterEnabled: false)
+
+    let unrelatedURL = try #require(URL(string: mockBaseUrl.absoluteString + "/v1/unrelated"))
+    try Mock(
+      url: unrelatedURL,
+      ignoreQuery: true,
+      contentType: .json,
+      statusCode: 200,
+      data: [.get: JSONEncoder().encode(["success": true])],
+      additionalHeaders: ["Date": HTTPURLResponse.httpDateFormatter.string(from: serverNow)]
+    ).register()
+    _ = try await Clerk.shared.dependencies.transport.send(
+      Request<EmptyResponse>(path: "/v1/unrelated", method: .get)
+    )
+
+    try registerTokenResponse(fresh, session: session, template: nil, serverDate: serverNow)
+    let result = try await SessionTokenFetcher.shared.getToken(session)
+
+    #expect(result == fresh)
+  }
+
+  @Test
+  func serverDateBehindTheDeviceNeverKeepsAnExpiringTokenLonger() async throws {
+    let deviceNow = Date.now
+    let serverNow = deviceNow.addingTimeInterval(-300)
+    let session = prepareLiveTokenRequests()
+    defer { Clerk.shared.identityController.resetServerClock() }
+    let expiring = try token(session: session, issuedAt: deviceNow - 55, expiresAt: deviceNow + 5, signature: "expiring")
+    let fresh = try token(session: session, issuedAt: deviceNow, expiresAt: deviceNow + 60, signature: "fresh")
+
+    try registerTokenResponse(expiring, session: session, template: "firebase", serverDate: serverNow)
+    _ = try await SessionTokenFetcher.shared.getToken(session, options: .init(template: "firebase"))
+
+    try registerTokenResponse(fresh, session: session, template: "firebase", serverDate: serverNow)
+    let result = try await SessionTokenFetcher.shared.getToken(session, options: .init(template: "firebase"))
+
+    #expect(result == fresh)
+  }
+
+  @Test(arguments: [nil, "firebase"] as [String?])
+  func validTokenReplacesOneExpiredOnTheServerDespiteAnOlderOrigin(template: String?) async throws {
+    let serverNow = Date.now.addingTimeInterval(300)
+    let session = prepareLiveTokenRequests()
+    defer { Clerk.shared.identityController.resetServerClock() }
+    let expired = try token(
+      session: session,
+      originIssuedAt: 200,
+      issuedAt: serverNow - 90,
+      expiresAt: serverNow - 30,
+      signature: "expired"
+    )
+    let valid = try token(
+      session: session,
+      originIssuedAt: 100,
+      issuedAt: serverNow,
+      expiresAt: serverNow + 60,
+      signature: "valid"
+    )
+
+    try registerTokenResponse(expired, session: session, template: template, serverDate: serverNow)
+    _ = try await SessionTokenFetcher.shared.getToken(session, options: .init(template: template))
+
+    try registerTokenResponse(valid, session: session, template: template, serverDate: serverNow)
+    let result = try await SessionTokenFetcher.shared.getToken(
+      session,
+      options: .init(template: template, skipCache: true)
+    )
+
+    #expect(result == valid)
+  }
+
+  private func prepareLiveTokenRequests() -> Session {
+    SessionTemplateTokensCache.shared.clear()
+    Clerk.shared.identityController.resetServerClock()
+    var session = Session.mock
+    session.lastActiveToken = nil
+    configureCurrentState(session: session, sessionMinterEnabled: false)
+    let apiClient = createMockAPIClient()
+    Clerk.shared.dependencies = MockDependencyContainer(apiClient: apiClient, transport: apiClient)
+    return session
+  }
+
+  private func registerTokenResponse(
+    _ response: TokenResource,
+    session: Session,
+    template: String?,
+    serverDate: Date
+  ) throws {
+    let templatePath = template.map { "/\($0)" } ?? ""
+    let url = try #require(URL(string: "\(mockBaseUrl.absoluteString)/v1/client/sessions/\(session.id)/tokens\(templatePath)"))
+    try Mock(
+      url: url,
+      ignoreQuery: true,
+      contentType: .json,
+      statusCode: 200,
+      data: [.post: JSONEncoder().encode(response)],
+      additionalHeaders: ["Date": HTTPURLResponse.httpDateFormatter.string(from: serverDate)]
+    ).register()
+  }
+
+  private func token(
+    session: Session,
+    originIssuedAt: Int = 100,
+    issuedAt: Date,
+    expiresAt: Date,
+    signature: String
+  ) throws -> TokenResource {
+    try token(
+      sessionId: session.id,
+      organizationId: session.lastActiveOrganizationId,
+      originIssuedAt: originIssuedAt,
+      issuedAt: Int(issuedAt.timeIntervalSince1970),
+      expiresAt: Int(expiresAt.timeIntervalSince1970),
+      signature: signature
+    )
   }
 
   private func configureCurrentState(

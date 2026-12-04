@@ -2986,6 +2986,107 @@
         }
       }
     },
+    "An organization already exists for the detected company name (%@) and %@. Join by invitation." : {
+      "comment" : "Warning shown when creating an organization if one already exists for the company name and email domain detected from the user's email address. The first argument is the company name, the second is the domain.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "توجد منظمة بالفعل لاسم الشركة المكتشف (%1$@) و %2$@. انضم عن طريق الدعوة."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für den erkannten Firmennamen (%1$@) und %2$@ existiert bereits eine Organisation. Treten Sie per Einladung bei."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Υπάρχει ήδη οργανισμός για το ανιχνευμένο όνομα εταιρείας (%1$@) και %2$@. Εγγραφείτε μέσω πρόσκλησης."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya existe una organización para el nombre de empresa detectado (%1$@) y %2$@. Únete por invitación."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une organisation existe déjà pour le nom d'entreprise détecté (%1$@) et %2$@. Rejoignez-la sur invitation."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "पता लगाई गई कंपनी के नाम (%1$@) और %2$@ के लिए एक संगठन पहले से मौजूद है। आमंत्रण द्वारा शामिल हों।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un'organizzazione esiste già per il nome dell'azienda rilevato (%1$@) e %2$@. Unisciti tramite invito."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検出された会社名 (%1$@) と %2$@ に対応する組織は既に存在します。招待を受けて参加してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "감지된 회사 이름(%1$@) 및 %2$@에 해당하는 조직이 이미 있습니다. 초대를 받아 참여하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organizacja już istnieje dla wykrytej nazwy firmy (%1$@) i %2$@. Dołącz przez zaproszenie."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uma organização já existe para o nome da empresa detectado (%1$@) e %2$@. Entre por convite."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Există deja o organizație pentru numele companiei detectate (%1$@) și %2$@. Alătură-te prin invitație."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Организация уже существует для обнаруженного названия компании (%1$@) и %2$@. Присоединяйтесь по приглашению."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tespit edilen şirket adı (%1$@) ve %2$@ için bir organizasyon zaten mevcut. Davetiye ile katılın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Організація вже існує для виявленої назви компанії (%1$@) та %2$@. Приєднуйтесь за запрошенням."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检测到的公司名称 (%1$@) 和 %2$@ 已存在一个组织。请通过邀请加入。"
+          }
+        }
+      }
+    },
     "Application" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -4372,6 +4473,107 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "備用碼已啟用。如果您無法存取驗證裝置，可以使用其中一組備用碼登入您的帳號。每組備用碼只能使用一次。"
+          }
+        }
+      }
+    },
+    "Can't update?" : {
+      "comment" : "Prompt before the Get Help link on the update-required screen.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يمكنك التحديث؟"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktualisierung nicht möglich?"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Δεν μπορείτε να κάνετε ενημέρωση;"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿No puedes actualizar?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de mettre à jour ?"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अपडेट नहीं कर पा रहे हैं?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non riesci ad aggiornare?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アップデートできない場合"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업데이트할 수 없나요?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie możesz zaktualizować?"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não consegue atualizar?"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nu poți actualiza?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удается обновить?"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Güncelleyemiyor musunuz?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдається оновити?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法更新？"
           }
         }
       }
@@ -10638,6 +10840,106 @@
         }
       }
     },
+    "Edit profile photo" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعديل صورة الملف الشخصي"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profilfoto bearbeiten"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Επεξεργασία φωτογραφίας προφίλ"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar foto de perfil"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifier la photo de profil"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "प्रोफ़ाइल फोटो संपादित करें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifica foto del profilo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロフィール写真を編集"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로필 사진 편집"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edytuj zdjęcie profilowe"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar foto do perfil"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editează fotografia de profil"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменить фото профиля"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil fotoğrafını düzenle"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Редагувати фото профілю"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑头像"
+          }
+        }
+      }
+    },
     "Email address" : {
       "localizations" : {
         "ar" : {
@@ -11500,110 +11802,104 @@
         }
       }
     },
-    "Enter a slug using lowercase letters, numbers, and hyphens." : {
+    "Enter a slug using lowercase letters, numbers, and hyphens. Start and end with a letter or number." : {
       "comment" : "Error message displayed when the user enters an invalid slug.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "أدخل معرّفًا قصيرًا باستخدام أحرف صغيرة وأرقام وشرطات."
+            "value" : "أدخل معرّفًا قصيرًا باستخدام أحرف صغيرة وأرقام وشرطات. يجب أن يبدأ وينتهي بحرف أو رقم."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Geben Sie einen Slug mit Kleinbuchstaben, Zahlen und Bindestrichen ein."
+            "value" : "Geben Sie einen Slug mit Kleinbuchstaben, Zahlen und Bindestrichen ein. Er muss mit einem Buchstaben oder einer Zahl beginnen und enden."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Εισαγάγετε ένα slug με πεζά γράμματα, αριθμούς και παύλες."
+            "value" : "Εισαγάγετε ένα slug με πεζά γράμματα, αριθμούς και παύλες. Πρέπει να αρχίζει και να τελειώνει με γράμμα ή αριθμό."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Introduce un slug con letras minúsculas, números y guiones."
+            "value" : "Introduce un slug con letras minúsculas, números y guiones. Debe empezar y terminar con una letra o un número."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Saisissez un slug avec des lettres minuscules, des chiffres et des tirets."
+            "value" : "Saisissez un slug avec des lettres minuscules, des chiffres et des tirets. Il doit commencer et se terminer par une lettre ou un chiffre."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "छोटे अक्षरों, अंकों और हाइफ़न का उपयोग करके स्लग दर्ज करें."
+            "value" : "छोटे अक्षरों, अंकों और हाइफ़न का उपयोग करके स्लग दर्ज करें. इसकी शुरुआत और अंत किसी अक्षर या अंक से होना चाहिए."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inserisci uno slug con lettere minuscole, numeri e trattini."
+            "value" : "Inserisci uno slug con lettere minuscole, numeri e trattini. Deve iniziare e terminare con una lettera o un numero."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "小文字、数字、ハイフンを使用してスラッグを入力してください。"
+            "value" : "小文字、数字、ハイフンを使用してスラッグを入力してください。先頭と末尾は文字または数字にしてください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "소문자, 숫자, 하이픈을 사용해 슬러그를 입력하세요."
+            "value" : "소문자, 숫자, 하이픈을 사용해 슬러그를 입력하세요. 문자 또는 숫자로 시작하고 끝나야 합니다."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wprowadź slug, używając małych liter, cyfr i myślników."
+            "value" : "Wprowadź slug, używając małych liter, cyfr i myślników. Musi zaczynać się i kończyć literą lub cyfrą."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Insira um slug com letras minúsculas, números e hífens."
+            "value" : "Insira um slug com letras minúsculas, números e hífens. Deve começar e terminar com uma letra ou um número."
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Introdu un slug folosind litere mici, cifre și cratime."
+            "value" : "Introdu un slug folosind litere mici, cifre și cratime. Trebuie să înceapă și să se termine cu o literă sau o cifră."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Введите slug, используя строчные буквы, цифры и дефисы."
+            "value" : "Введите slug, используя строчные буквы, цифры и дефисы. Он должен начинаться и заканчиваться буквой или цифрой."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Küçük harfler, sayılar ve kısa çizgiler kullanarak bir slug girin."
+            "value" : "Küçük harfler, sayılar ve kısa çizgiler kullanarak bir slug girin. Bir harf veya sayı ile başlayıp bitmelidir."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Введіть slug, використовуючи малі літери, цифри та дефіси."
+            "value" : "Введіть slug, використовуючи малі літери, цифри та дефіси. Він має починатися й закінчуватися літерою або цифрою."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请输入仅包含小写字母、数字和连字符的 slug。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "請使用小寫英文字母、數字與連字號輸入代稱。"
+            "value" : "请输入仅包含小写字母、数字和连字符的 slug，且必须以字母或数字开头和结尾。"
           }
         }
       }
@@ -11855,13 +12151,13 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "अपने पासवर्ड से साइन इन करें"
+            "value" : "पासवर्ड दर्ज करें"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Accedi con la tua password"
+            "value" : "Inserisci la password"
           }
         },
         "ja" : {
@@ -11915,7 +12211,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用您的密码登录"
+            "value" : "输入密码"
           }
         },
         "zh-Hant" : {
@@ -13131,13 +13427,13 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "अपने पासवर्ड से साइन इन करें"
+            "value" : "अपना पासवर्ड दर्ज करें"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Accedi con la tua password"
+            "value" : "Inserisci la tua password"
           }
         },
         "ja" : {
@@ -13191,7 +13487,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用密码登录"
+            "value" : "输入您的密码"
           }
         },
         "zh-Hant" : {
@@ -13637,7 +13933,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Erstens, geben Sie den Code ein, den Sie an Ihre E-Mail-Adresse gesendet haben"
+            "value" : "Geben Sie zuerst den Code ein, der an Ihre E-Mail-Adresse gesendet wurde"
           }
         },
         "el" : {
@@ -13743,7 +14039,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Erstens, geben Sie die Nummer ein, die Sie an Ihr Telefon gesendet haben"
+            "value" : "Geben Sie zuerst den Code ein, der an Ihr Telefon gesendet wurde"
           }
         },
         "el" : {
@@ -13940,6 +14236,107 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "忘記密碼？"
+          }
+        }
+      }
+    },
+    "Get Help" : {
+      "comment" : "Link on the update-required screen that emails the app's support address.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "احصل على المساعدة"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hilfe erhalten"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Λάβετε βοήθεια"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obtener ayuda"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obtenir de l'aide"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सहायता प्राप्त करें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ottieni aiuto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ヘルプを取得"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "도움말 보기"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uzyskaj pomoc"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obter ajuda"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obține ajutor"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Получить помощь"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yardım al"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Допомога"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "获取帮助"
           }
         }
       }
@@ -14258,6 +14655,107 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "返回"
+          }
+        }
+      }
+    },
+    "Go to App Store" : {
+      "comment" : "Button on the update-required screen that opens the app's App Store page.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الانتقال إلى App Store"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum App Store"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Μετάβαση στο App Store"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ir a la App Store"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aller sur l'App Store"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Store पर जाएं"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vai all'App Store"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Storeへ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Store로 이동"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przejdź do App Store"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ir para a App Store"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mergi la App Store"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перейти в App Store"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Store'a git"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перейти в App Store"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前往 App Store"
           }
         }
       }
@@ -17055,7 +17553,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tecla de configuración manual"
+            "value" : "Clave de configuración manual"
           }
         },
         "fr" : {
@@ -17127,7 +17625,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "手动设置键"
+            "value" : "手动设置密钥"
           }
         },
         "zh-Hant" : {
@@ -17965,7 +18463,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Davetler"
+            "value" : "Otomatik katılım yok"
           }
         },
         "uk" : {
@@ -22883,6 +23381,107 @@
         }
       }
     },
+    "Required" : {
+      "comment" : "Label for the minimum required app version on the update-required screen.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المطلوب"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erforderlich"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Απαιτείται"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requerida"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requise"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आवश्यक"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Richiesta"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "必要なバージョン"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "필요 버전"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wymagana"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necessária"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necesară"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gerekli"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потрібна"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要求版本"
+          }
+        }
+      }
+    },
     "Resend" : {
       "localizations" : {
         "ar" : {
@@ -22894,7 +23493,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Code erneut senden"
+            "value" : "Erneut senden"
           }
         },
         "el" : {
@@ -23000,7 +23599,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Code erneut senden (%lld)"
+            "value" : "Erneut senden (%lld)"
           }
         },
         "el" : {
@@ -23030,7 +23629,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rinvia (%lld)"
+            "value" : "Reinvia (%lld)"
           }
         },
         "ja" : {
@@ -27787,6 +28386,107 @@
         }
       }
     },
+    "This version of %@ is no longer supported. Please update to continue." : {
+      "comment" : "Message on the update-required screen. %@ is the app's name.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يعد هذا الإصدار من %@ مدعومًا. يُرجى التحديث للمتابعة."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Version von %@ wird nicht mehr unterstützt. Bitte aktualisieren Sie die App, um fortzufahren."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Αυτή η έκδοση του %@ δεν υποστηρίζεται πλέον. Ενημερώστε την εφαρμογή για να συνεχίσετε."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta versión de %@ ya no es compatible. Actualiza la app para continuar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette version de %@ n'est plus prise en charge. Veuillez mettre à jour l'application pour continuer."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ का यह संस्करण अब समर्थित नहीं है। जारी रखने के लिए कृपया अपडेट करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa versione di %@ non è più supportata. Aggiorna l'app per continuare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このバージョンの%@はサポートされなくなりました。アップデートしてから続行してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 버전의 %@은(는) 더 이상 지원되지 않습니다. 업데이트한 후 계속하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta wersja %@ nie jest już obsługiwana. Zaktualizuj aplikację, aby kontynuować."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta versão de %@ não é mais compatível. Atualize o app para continuar."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Această versiune a %@ nu mai este acceptată. Actualizează aplicația pentru a continua."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эта версия %@ больше не поддерживается. Обновите приложение, чтобы продолжить."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ uygulamasının bu sürümü artık desteklenmiyor. Devam etmek için lütfen güncelleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ця версія %@ більше не підтримується. Оновіть застосунок, щоб продовжити."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此版本的 %@ 已不再受支持。请更新后继续。"
+          }
+        }
+      }
+    },
     "to continue" : {
       "localizations" : {
         "ar" : {
@@ -29278,7 +29978,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Update %@"
+            "value" : "تحديث %@"
           }
         },
         "de" : {
@@ -29589,6 +30289,107 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更新個人資料"
+          }
+        }
+      }
+    },
+    "Update required" : {
+      "comment" : "Title of the screen shown when the app version is no longer supported.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التحديث مطلوب"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktualisierung erforderlich"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Απαιτείται ενημέρωση"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualización necesaria"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mise à jour requise"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अपडेट आवश्यक है"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiornamento necessario"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アップデートが必要です"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업데이트 필요"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wymagana aktualizacja"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atualização necessária"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizare necesară"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется обновление"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Güncelleme gerekli"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потрібне оновлення"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要更新"
           }
         }
       }
@@ -31403,6 +32204,106 @@
         }
       }
     },
+    "Verification code" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "رمز التحقق"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestätigungscode"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Κωδικός επαλήθευσης"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Código de verificación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code de vérification"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सत्यापन कोड"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codice di verifica"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確認コード"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "인증 코드"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kod weryfikacyjny"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Código de verificação"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cod de verificare"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Код подтверждения"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doğrulama kodu"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Код підтвердження"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "验证码"
+          }
+        }
+      }
+    },
     "Verification codes from this authenticator will no longer be required when signing in." : {
       "localizations" : {
         "ar" : {
@@ -33002,7 +33903,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "عند تسجيل الدخول، سيُطلب منك إرسال رمز التحقق إلى رقم الهاتف هذا."
+            "value" : "عند تسجيل الدخول، سيُطلب منك إدخال رمز التحقق المرسل إلى رقم الهاتف هذا."
           }
         },
         "de" : {
@@ -33020,7 +33921,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cuando inicie sesión, se le pedirá que envíe un código de verificación a este número de teléfono."
+            "value" : "Cuando inicie sesión, se le pedirá un código de verificación enviado a este número de teléfono."
           }
         },
         "fr" : {
@@ -34271,6 +35172,107 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "備用碼是您在設定兩步驟驗證時取得的代碼。"
+          }
+        }
+      }
+    },
+    "Your version" : {
+      "comment" : "Label for the app's installed version on the update-required screen.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إصدارك"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ihre Version"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η έκδοσή σας"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu versión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre version"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आपका संस्करण"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tua versione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在のバージョン"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "현재 버전"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Twoja wersja"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sua versão"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versiunea ta"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваша версия"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sürümünüz"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваша версія"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "您的版本"
           }
         }
       }

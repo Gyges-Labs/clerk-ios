@@ -107,112 +107,6 @@
         }
       }
     },
-    "A Watch identity metadata transition is still pending." : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لا يزال انتقال بيانات تعريف هوية Watch معلقًا."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eine Metadatenübertragung der Watch-Identität steht noch aus."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Μια μετάβαση μεταδεδομένων ταυτότητας Watch παραμένει σε εκκρεμότητα."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Todavía hay una transición de metadatos de identidad de Watch pendiente."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Une transition des métadonnées d’identité de la Watch est toujours en attente."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Watch पहचान मेटाडेटा का एक ट्रांज़िशन अभी भी लंबित है।"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Una transizione dei metadati dell’identità di Watch è ancora in sospeso."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WatchのIDメタデータの移行がまだ保留中です。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Watch ID 메타데이터 전환이 아직 보류 중입니다."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Przejście metadanych tożsamości Watch nadal oczekuje."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uma transição de metadados de identidade do Watch ainda está pendente."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O tranziție a metadatelor de identitate Watch este încă în așteptare."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Переход метаданных идентификации Watch всё ещё ожидает выполнения."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bir Watch kimlik meta verisi geçişi hâlâ beklemede."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Перехід метаданих ідентифікації Watch все ще очікує завершення."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Watch 身份元数据转换仍处于待处理状态。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Watch 身分中繼資料的轉換仍在等待中。"
-          }
-        }
-      }
-    },
     "A web authentication session is already in progress." : {
       "localizations" : {
         "ar" : {
@@ -423,6 +317,413 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "發生不明的錯誤。"
+          }
+        }
+      }
+    },
+    "Biometric reverification challenge has expired." : {
+      "comment" : "Error message when a biometric reverification challenge expires before the biometric prompt is shown.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انتهت صلاحية تحدي إعادة التحقق البيومتري."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Challenge für die erneute biometrische Verifizierung ist abgelaufen."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η πρόκληση επαναληπτικής βιομετρικής επαλήθευσης έχει λήξει."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El desafío de la nueva verificación biométrica ha caducado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le défi de la nouvelle vérification biométrique a expiré."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बायोमेट्रिक पुनः सत्यापन की चुनौती की समय-सीमा समाप्त हो गई है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La richiesta di verifica per la nuova verifica biometrica è scaduta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生体認証による再認証のチャレンジの有効期限が切れました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "생체 인증을 통한 재인증 챌린지가 만료되었습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wyzwanie ponownej weryfikacji biometrycznej wygasło."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O desafio da nova verificação biométrica expirou."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Provocarea de reverificare biometrică a expirat."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Срок действия запроса повторной биометрической проверки истёк."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biyometrik yeniden doğrulama sınamasının süresi doldu."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Термін дії виклику повторної біометричної перевірки минув."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生物识别重新验证质询已过期。"
+          }
+        }
+      }
+    },
+    "Biometric reverification did not return a matching challenge." : {
+      "comment" : "Error message when the biometric reverification challenge returned by the server does not match the credential.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم تُرجع إعادة التحقق البيومتري تحديًا مطابقًا."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die erneute biometrische Verifizierung hat keine passende Challenge zurückgegeben."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η επαναληπτική βιομετρική επαλήθευση δεν επέστρεψε αντίστοιχη πρόκληση."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La nueva verificación biométrica no devolvió un desafío coincidente."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La nouvelle vérification biométrique n’a renvoyé aucun défi correspondant."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बायोमेट्रिक पुनः सत्यापन ने कोई मेल खाती चुनौती नहीं लौटाई।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La nuova verifica biometrica non ha restituito una richiesta di verifica corrispondente."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生体認証による再認証で、一致するチャレンジが返されませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "생체 인증을 통한 재인증에서 일치하는 챌린지가 반환되지 않았습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ponowna weryfikacja biometryczna nie zwróciła pasującego wyzwania."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A nova verificação biométrica não retornou um desafio correspondente."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reverificarea biometrică nu a returnat o provocare corespunzătoare."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "При повторной биометрической проверке не был получен соответствующий запрос проверки."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biyometrik yeniden doğrulama eşleşen bir sınama döndürmedi."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Під час повторної біометричної перевірки не було отримано відповідний виклик."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生物识别重新验证未返回匹配的质询。"
+          }
+        }
+      }
+    },
+    "Biometric reverification is unavailable for this session." : {
+      "comment" : "Error message when biometric reverification is unavailable for the current session.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إعادة التحقق البيومتري غير متاحة لهذه الجلسة."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die erneute biometrische Verifizierung ist für diese Sitzung nicht verfügbar."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η επαναληπτική βιομετρική επαλήθευση δεν είναι διαθέσιμη για αυτή την περίοδο λειτουργίας."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La nueva verificación biométrica no está disponible para esta sesión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La nouvelle vérification biométrique n’est pas disponible pour cette session."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस सत्र के लिए बायोमेट्रिक पुनः सत्यापन उपलब्ध नहीं है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La nuova verifica biometrica non è disponibile per questa sessione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このセッションでは生体認証による再認証を利用できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 세션에서는 생체 인증을 통한 재인증을 사용할 수 없습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ponowna weryfikacja biometryczna jest niedostępna dla tej sesji."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A nova verificação biométrica não está disponível para esta sessão."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reverificarea biometrică nu este disponibilă pentru această sesiune."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторная биометрическая проверка недоступна для этого сеанса."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu oturum için biyometrik yeniden doğrulama kullanılamıyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторна біометрична перевірка недоступна для цього сеансу."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此会话无法使用生物识别重新验证。"
+          }
+        }
+      }
+    },
+    "Biometric reverification requires an active or pending session with a user." : {
+      "comment" : "Error message when biometric reverification is attempted without an active or pending session with a user.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تتطلب إعادة التحقق البيومتري جلسة نشطة أو معلّقة مرتبطة بمستخدم."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die erneute biometrische Verifizierung erfordert eine aktive oder ausstehende Sitzung mit einem zugeordneten Benutzer."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η επαναληπτική βιομετρική επαλήθευση απαιτεί ενεργή ή εκκρεμή περίοδο λειτουργίας με συσχετισμένο χρήστη."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La nueva verificación biométrica requiere una sesión activa o pendiente con un usuario asociado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La nouvelle vérification biométrique nécessite une session active ou en attente associée à un utilisateur."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बायोमेट्रिक पुनः सत्यापन के लिए उपयोगकर्ता से जुड़ा सक्रिय या लंबित सत्र आवश्यक है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La nuova verifica biometrica richiede una sessione attiva o in sospeso associata a un utente."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生体認証による再認証には、ユーザーに紐づいたアクティブまたは保留中のセッションが必要です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "생체 인증을 통한 재인증에는 사용자가 연결된 활성 또는 대기 중인 세션이 필요합니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ponowna weryfikacja biometryczna wymaga aktywnej lub oczekującej sesji powiązanej z użytkownikiem."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A nova verificação biométrica requer uma sessão ativa ou pendente associada a um usuário."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reverificarea biometrică necesită o sesiune activă sau în așteptare asociată unui utilizator."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для повторной биометрической проверки требуется активный или ожидающий сеанс, связанный с пользователем."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biyometrik yeniden doğrulama, bir kullanıcıyla ilişkili etkin veya bekleyen bir oturum gerektirir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для повторної біометричної перевірки потрібен пов’язаний із користувачем активний сеанс або сеанс у стані очікування."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生物识别重新验证需要一个关联用户的活跃或待处理会话。"
           }
         }
       }
@@ -643,112 +944,6 @@
         }
       }
     },
-    "Cannot publish unresolved Watch identity metadata." : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لا يمكن نشر بيانات تعريف هوية Watch التي لم تتم تسويتها."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nicht aufgelöste Metadaten der Watch-Identität können nicht veröffentlicht werden."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Δεν είναι δυνατή η δημοσίευση ανεπίλυτων μεταδεδομένων ταυτότητας Watch."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pueden publicar metadatos de identidad de Watch sin resolver."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Impossible de publier des métadonnées d’identité de la Watch non résolues."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "अनसुलझा Watch पहचान मेटाडेटा प्रकाशित नहीं किया जा सकता।"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Impossibile pubblicare metadati dell’identità di Watch non risolti."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未解決のWatch IDメタデータを公開できません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "해결되지 않은 Watch ID 메타데이터를 게시할 수 없습니다."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nie można opublikować nierozstrzygniętych metadanych tożsamości Watch."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Não é possível publicar metadados de identidade do Watch não resolvidos."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nu se pot publica metadatele de identitate Watch nerezolvate."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Невозможно опубликовать неразрешенные метаданные идентификации Watch."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Çözümlenmemiş Watch kimlik meta verileri yayımlanamıyor."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Неможливо опублікувати невирішені метадані ідентифікації Watch."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法发布尚未解析的 Watch 身份元数据。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "無法發布尚未解析的 Watch 身分中繼資料。"
-          }
-        }
-      }
-    },
     "Clerk is already reconfiguring. Wait for the current reconfiguration to finish before starting another one." : {
       "localizations" : {
         "ar" : {
@@ -957,324 +1152,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "必須先完成 Clerk 設定才能取得工作階段權杖。"
-          }
-        }
-      }
-    },
-    "Client ID is unavailable." : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "معرّف العميل غير متاح."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Client-ID ist nicht verfügbar."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το αναγνωριστικό πελάτη δεν είναι διαθέσιμο."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El ID de cliente no está disponible."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L’identifiant client n’est pas disponible."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "क्लाइंट ID उपलब्ध नहीं है।"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L’ID client non è disponibile."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "クライアントIDを利用できません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "클라이언트 ID를 사용할 수 없습니다."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Identyfikator klienta jest niedostępny."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O ID do cliente não está disponível."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ID-ul clientului nu este disponibil."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Идентификатор клиента недоступен."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "İstemci kimliği kullanılamıyor."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ідентифікатор клієнта недоступний."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "客户端 ID 不可用。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "無法取得用戶端 ID。"
-          }
-        }
-      }
-    },
-    "Conflicting Watch auth payload reused a pending version." : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "أعادت حمولة مصادقة Watch المتعارضة استخدام إصدار معلق."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In Konflikt stehende Watch-Authentifizierungsdaten haben eine ausstehende Version erneut verwendet."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το αντικρουόμενο ωφέλιμο φορτίο ελέγχου ταυτότητας Watch επαναχρησιμοποίησε μια έκδοση σε εκκρεμότητα."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La carga de autenticación de Watch en conflicto reutilizó una versión pendiente."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La charge utile d’authentification de la Watch en conflit a réutilisé une version en attente."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "विरोधी Watch प्रमाणीकरण पेलोड ने एक लंबित संस्करण का दोबारा उपयोग किया।"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il payload di autenticazione di Watch in conflitto ha riutilizzato una versione in sospeso."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "競合するWatch認証ペイロードが保留中のバージョンを再利用しました。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "충돌하는 Watch 인증 페이로드가 보류 중인 버전을 재사용했습니다."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sprzeczne dane uwierzytelniania Watch ponownie użyły oczekującej wersji."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A carga de autenticação conflitante do Watch reutilizou uma versão pendente."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Datele de autentificare Watch aflate în conflict au reutilizat o versiune în așteptare."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Конфликтующие данные аутентификации Watch повторно использовали ожидающую версию."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Çakışan Watch kimlik doğrulama yükü, bekleyen bir sürümü yeniden kullandı."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Конфліктні дані автентифікації Watch повторно використали версію, що очікує на обробку."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "存在冲突的 Watch 身份验证负载重复使用了待处理版本。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "衝突的 Watch 驗證內容重複使用了等待中的版本。"
-          }
-        }
-      }
-    },
-    "Conflicting Watch token payload reused a pending version." : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "أعادت حمولة رمز Watch المتعارضة استخدام إصدار معلق."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In Konflikt stehende Watch-Tokendaten haben eine ausstehende Version erneut verwendet."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το αντικρουόμενο ωφέλιμο φορτίο διακριτικού Watch επαναχρησιμοποίησε μια έκδοση σε εκκρεμότητα."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La carga del token de Watch en conflicto reutilizó una versión pendiente."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La charge utile du jeton de la Watch en conflit a réutilisé une version en attente."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "विरोधी Watch टोकन पेलोड ने एक लंबित संस्करण का दोबारा उपयोग किया।"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il payload del token di Watch in conflitto ha riutilizzato una versione in sospeso."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "競合するWatchトークンペイロードが保留中のバージョンを再利用しました。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "충돌하는 Watch 토큰 페이로드가 보류 중인 버전을 재사용했습니다."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sprzeczne dane tokenu Watch ponownie użyły oczekującej wersji."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A carga de token conflitante do Watch reutilizou uma versão pendente."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Datele tokenului Watch aflate în conflict au reutilizat o versiune în așteptare."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Конфликтующие данные токена Watch повторно использовали ожидающую версию."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Çakışan Watch belirteci yükü, bekleyen bir sürümü yeniden kullandı."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Конфліктні дані токена Watch повторно використали версію, що очікує на обробку."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "存在冲突的 Watch 令牌负载重复使用了待处理版本。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "衝突的 Watch 權杖內容重複使用了等待中的版本。"
           }
         }
       }
@@ -2551,112 +2428,6 @@
         }
       }
     },
-    "Injected Keychain storage cannot be used with persistent shared-session adoption." : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لا يمكن استخدام تخزين Keychain المحقون مع اعتماد الجلسة المشتركة الدائم."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eingefügter Keychain-Speicher kann nicht mit der dauerhaften Übernahme gemeinsam genutzter Sitzungen verwendet werden."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ο παρεχόμενος χώρος αποθήκευσης Keychain δεν μπορεί να χρησιμοποιηθεί με μόνιμη υιοθέτηση κοινόχρηστης περιόδου λειτουργίας."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El almacenamiento Keychain inyectado no se puede usar con la adopción persistente de sesiones compartidas."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le stockage Keychain injecté ne peut pas être utilisé avec l’adoption persistante d’une session partagée."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "इंजेक्ट किए गए Keychain स्टोरेज का उपयोग स्थायी साझा-सत्र अपनाने के साथ नहीं किया जा सकता।"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L’archiviazione Keychain inserita non può essere utilizzata con l’adozione persistente di sessioni condivise."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "注入されたKeychainストレージは、永続的な共有セッションの採用には使用できません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "주입된 Keychain 저장소는 영구 공유 세션 채택과 함께 사용할 수 없습니다."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wstrzykniętej pamięci Keychain nie można używać z trwałym przejmowaniem sesji współdzielonej."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O armazenamento Keychain injetado não pode ser usado com a adoção persistente de sessão compartilhada."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stocarea Keychain injectată nu poate fi utilizată cu adoptarea persistentă a sesiunii partajate."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Внедренное хранилище Keychain нельзя использовать с постоянным подключением общего сеанса."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eklenen Keychain depolaması, kalıcı paylaşılan oturum benimsemesiyle kullanılamaz."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Впроваджене сховище Keychain не можна використовувати з постійним підхопленням спільного сеансу."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "注入的 Keychain 存储不能用于持久采用共享会话。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "注入的鑰匙圈儲存空間無法與持續性共用工作階段接管一併使用。"
-          }
-        }
-      }
-    },
     "Invalid credential type." : {
       "localizations" : {
         "ar" : {
@@ -3505,6 +3276,106 @@
         }
       }
     },
+    "No browser could open the sign-in link." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يتمكن أي متصفح من فتح رابط تسجيل الدخول."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Browser konnte den Anmeldelink öffnen."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Κανένα πρόγραμμα περιήγησης δεν μπόρεσε να ανοίξει τον σύνδεσμο σύνδεσης."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ningún navegador pudo abrir el enlace de inicio de sesión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun navigateur n’a pu ouvrir le lien de connexion."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कोई भी ब्राउज़र साइन-इन लिंक नहीं खोल सका।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun browser è riuscito ad aprire il link di accesso."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サインインリンクを開けるブラウザがありませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "로그인 링크를 열 수 있는 브라우저가 없습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Żadna przeglądarka nie mogła otworzyć linku logowania."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhum navegador conseguiu abrir o link de login."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niciun browser nu a putut deschide linkul de autentificare."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ни один браузер не смог открыть ссылку для входа."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiçbir tarayıcı oturum açma bağlantısını açamadı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жоден браузер не зміг відкрити посилання для входу."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有浏览器能够打开登录链接。"
+          }
+        }
+      }
+    },
     "No pending magic link flow was found." : {
       "localizations" : {
         "ar" : {
@@ -4037,214 +3908,302 @@
         }
       }
     },
-    "Shared session sync requires a nonempty application bundle identifier." : {
+    "Session transfer creation returned an invalid response." : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "تتطلب مزامنة الجلسة المشتركة معرّف حزمة تطبيق غير فارغ."
+            "value" : "أعاد إنشاء نقل الجلسة استجابة غير صالحة."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Für die Synchronisierung gemeinsam genutzter Sitzungen ist eine nicht leere Bundle-ID der Anwendung erforderlich."
+            "value" : "Beim Erstellen der Sitzungsübertragung wurde eine ungültige Antwort zurückgegeben."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ο συγχρονισμός κοινόχρηστης περιόδου λειτουργίας απαιτεί μη κενό αναγνωριστικό πακέτου εφαρμογής."
+            "value" : "Η δημιουργία μεταφοράς περιόδου λειτουργίας επέστρεψε μη έγκυρη απόκριση."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La sincronización de sesiones compartidas requiere un identificador de paquete de la aplicación que no esté vacío."
+            "value" : "La creación de la transferencia de sesión devolvió una respuesta no válida."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La synchronisation de session partagée nécessite un identifiant de bundle d’application non vide."
+            "value" : "La création du transfert de session a renvoyé une réponse non valide."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "साझा सत्र सिंक के लिए एक गैर-रिक्त एप्लिकेशन बंडल पहचानकर्ता आवश्यक है।"
+            "value" : "सत्र स्थानांतरण बनाते समय अमान्य प्रतिक्रिया मिली।"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La sincronizzazione della sessione condivisa richiede un identificatore del bundle dell’applicazione non vuoto."
+            "value" : "La creazione del trasferimento della sessione ha restituito una risposta non valida."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "共有セッションの同期には、空でないアプリケーションバンドル識別子が必要です。"
+            "value" : "セッションの転送の作成で無効なレスポンスが返されました。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "공유 세션 동기화에는 비어 있지 않은 애플리케이션 번들 식별자가 필요합니다."
+            "value" : "세션 전송 생성에서 잘못된 응답이 반환되었습니다."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Synchronizacja sesji współdzielonej wymaga niepustego identyfikatora pakietu aplikacji."
+            "value" : "Utworzenie przeniesienia sesji zwróciło nieprawidłową odpowiedź."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A sincronização de sessão compartilhada requer um identificador de pacote do aplicativo não vazio."
+            "value" : "A criação da transferência de sessão retornou uma resposta inválida."
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sincronizarea sesiunii partajate necesită un identificator nevid al pachetului aplicației."
+            "value" : "Crearea transferului sesiunii a returnat un răspuns nevalid."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Для синхронизации общего сеанса требуется непустой идентификатор пакета приложения."
+            "value" : "При создании переноса сеанса был получен недопустимый ответ."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paylaşılan oturum eşitlemesi boş olmayan bir uygulama paketi tanımlayıcısı gerektirir."
+            "value" : "Oturum aktarımı oluşturma işlemi geçersiz bir yanıt döndürdü."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Для синхронізації спільного сеансу потрібен непорожній ідентифікатор пакета застосунку."
+            "value" : "Під час створення перенесення сеансу отримано недійсну відповідь."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "共享会话同步需要非空的应用程序包标识符。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "共用工作階段同步需要非空白的應用程式套件識別碼。"
+            "value" : "创建会话转移时返回了无效响应。"
           }
         }
       }
     },
-    "Shared session sync requires a nonempty Keychain access group." : {
+    "Session transfer requires an absolute http or https destination URL." : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "تتطلب مزامنة الجلسة المشتركة مجموعة وصول غير فارغة في Keychain."
+            "value" : "يتطلب نقل الجلسة عنوان URL مطلقًا للوجهة يستخدم http أو https."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Für die Synchronisierung gemeinsam genutzter Sitzungen ist eine nicht leere Keychain-Zugriffsgruppe erforderlich."
+            "value" : "Die Sitzungsübertragung erfordert eine absolute Ziel-URL mit http oder https."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ο συγχρονισμός κοινόχρηστης περιόδου λειτουργίας απαιτεί μη κενή ομάδα πρόσβασης Keychain."
+            "value" : "Η μεταφορά περιόδου λειτουργίας απαιτεί απόλυτη διεύθυνση URL προορισμού με http ή https."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La sincronización de sesiones compartidas requiere un grupo de acceso de Keychain que no esté vacío."
+            "value" : "La transferencia de sesión requiere una URL de destino absoluta con http o https."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La synchronisation de session partagée nécessite un groupe d’accès Keychain non vide."
+            "value" : "Le transfert de session nécessite une URL de destination absolue en http ou https."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "साझा सत्र सिंक के लिए एक गैर-रिक्त Keychain एक्सेस समूह आवश्यक है।"
+            "value" : "सत्र स्थानांतरण के लिए http या https वाला पूर्ण गंतव्य URL आवश्यक है।"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La sincronizzazione della sessione condivisa richiede un gruppo di accesso Keychain non vuoto."
+            "value" : "Il trasferimento della sessione richiede un URL di destinazione assoluto con http o https."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "共有セッションの同期には、空でないKeychainアクセスグループが必要です。"
+            "value" : "セッションの転送には、遷移先として http または https の絶対URLが必要です。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "공유 세션 동기화에는 비어 있지 않은 Keychain 접근 그룹이 필요합니다."
+            "value" : "세션 전송에는 http 또는 https를 사용하는 절대 대상 URL이 필요합니다."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Synchronizacja sesji współdzielonej wymaga niepustej grupy dostępu Keychain."
+            "value" : "Przeniesienie sesji wymaga bezwzględnego docelowego adresu URL z http lub https."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A sincronização de sessão compartilhada requer um grupo de acesso Keychain não vazio."
+            "value" : "A transferência de sessão requer uma URL de destino absoluta com http ou https."
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sincronizarea sesiunii partajate necesită un grup de acces Keychain nevid."
+            "value" : "Transferul sesiunii necesită un URL de destinație absolut cu http sau https."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Для синхронизации общего сеанса требуется непустая группа доступа Keychain."
+            "value" : "Для переноса сеанса требуется абсолютный целевой URL-адрес с http или https."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paylaşılan oturum eşitlemesi boş olmayan bir Keychain erişim grubu gerektirir."
+            "value" : "Oturum aktarımı, http veya https kullanan mutlak bir hedef URL'si gerektirir."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Для синхронізації спільного сеансу потрібна непорожня група доступу Keychain."
+            "value" : "Для перенесення сеансу потрібен абсолютний цільовий URL з http або https."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "共享会话同步需要非空的 Keychain 访问组。"
+            "value" : "会话转移需要使用 http 或 https 的绝对目标 URL。"
           }
-        },
-        "zh-Hant" : {
+        }
+      }
+    },
+    "Session transfer requires an active session." : {
+      "localizations" : {
+        "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "共用工作階段同步需要非空白的鑰匙圈存取群組。"
+            "value" : "يتطلب نقل الجلسة جلسة نشطة."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Sitzungsübertragung erfordert eine aktive Sitzung."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η μεταφορά περιόδου λειτουργίας απαιτεί ενεργή περίοδο λειτουργίας."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La transferencia de sesión requiere una sesión activa."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le transfert de session nécessite une session active."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सत्र स्थानांतरण के लिए सक्रिय सत्र आवश्यक है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il trasferimento della sessione richiede una sessione attiva."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セッションの転送には、アクティブなセッションが必要です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세션 전송에는 활성 세션이 필요합니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przeniesienie sesji wymaga aktywnej sesji."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A transferência de sessão requer uma sessão ativa."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transferul sesiunii necesită o sesiune activă."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для переноса сеанса требуется активный сеанс."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oturum aktarımı etkin bir oturum gerektirir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для перенесення сеансу потрібен активний сеанс."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会话转移需要一个活跃会话。"
           }
         }
       }
@@ -4351,6 +4310,206 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "發生問題，請再試一次。"
+          }
+        }
+      }
+    },
+    "The active session changed before the session transfer was ready." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تغيّرت الجلسة النشطة قبل أن يصبح نقل الجلسة جاهزًا."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die aktive Sitzung hat sich geändert, bevor die Sitzungsübertragung bereit war."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η ενεργή περίοδος λειτουργίας άλλαξε πριν να είναι έτοιμη η μεταφορά περιόδου λειτουργίας."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La sesión activa cambió antes de que la transferencia de sesión estuviera lista."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La session active a changé avant que le transfert de session soit prêt."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सत्र स्थानांतरण तैयार होने से पहले सक्रिय सत्र बदल गया।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La sessione attiva è cambiata prima che il trasferimento della sessione fosse pronto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セッションの転送の準備が整う前に、アクティブなセッションが変更されました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세션 전송이 준비되기 전에 활성 세션이 변경되었습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktywna sesja zmieniła się, zanim przeniesienie sesji było gotowe."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A sessão ativa mudou antes de a transferência de sessão estar pronta."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sesiunea activă s-a schimbat înainte ca transferul sesiunii să fie gata."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Активный сеанс изменился до того, как перенос сеанса был готов."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oturum aktarımı hazır olmadan önce etkin oturum değişti."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Активний сеанс змінився до того, як перенесення сеансу було готове."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在会话转移准备就绪之前，活跃会话已发生变化。"
+          }
+        }
+      }
+    },
+    "The signed-in account changed before your Apple Account was connected." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تغيّر الحساب المسجَّل الدخول إليه قبل ربط حساب Apple الخاص بك."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das angemeldete Konto hat sich geändert, bevor dein Apple Account verbunden wurde."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο λογαριασμός με τον οποίο έχετε συνδεθεί άλλαξε πριν συνδεθεί το Apple Account σας."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La cuenta con la que iniciaste sesión cambió antes de que se conectara tu cuenta de Apple."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le compte connecté a changé avant que votre compte Apple ne soit associé."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आपका Apple खाता कनेक्ट होने से पहले साइन इन किया गया खाता बदल गया।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’account con cui hai effettuato l’accesso è cambiato prima che il tuo Account Apple venisse collegato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Accountを接続する前に、サインイン中のアカウントが変更されました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple 계정이 연결되기 전에 로그인된 계정이 변경되었습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zalogowane konto zmieniło się, zanim połączono Twoje konto Apple."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A conta com a qual você fez login mudou antes de sua Conta Apple ser vinculada."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contul conectat s-a schimbat înainte ca contul tău Apple să fie asociat."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Учетная запись, в которую выполнен вход, изменилась до того, как была подключена ваша учетная запись Apple."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Hesabınız bağlanmadan önce giriş yapılan hesap değişti."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обліковий запис, у який виконано вхід, змінився до того, як було підключено ваш обліковий запис Apple."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在关联您的 Apple 账户之前，已登录的账户发生了变化。"
           }
         }
       }
@@ -5742,6 +5901,107 @@
         }
       }
     },
+    "Unable to sign in with Apple. Make sure you're signed in to your Apple Account in Settings, then try again." : {
+      "comment" : "Error message when Apple sign-in fails with an unknown authorization error, most often because no Apple Account is signed in on the device.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر تسجيل الدخول باستخدام Apple. تأكّد من أنك سجّلت الدخول إلى حساب Apple في الإعدادات، ثم حاول مرة أخرى."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anmeldung mit Apple nicht möglich. Stelle sicher, dass du in den Einstellungen mit deinem Apple Account angemeldet bist, und versuche es dann erneut."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Δεν ήταν δυνατή η σύνδεση με Apple. Βεβαιωθείτε ότι έχετε συνδεθεί στο Apple Account σας στις Ρυθμίσεις και δοκιμάστε ξανά."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo iniciar sesión con Apple. Asegúrate de haber iniciado sesión con tu cuenta de Apple en Ajustes y vuelve a intentarlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de se connecter avec Apple. Vérifiez que vous êtes connecté à votre compte Apple dans Réglages, puis réessayez."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple से साइन इन नहीं किया जा सका। पक्का करें कि आपने सेटिंग्ज़ में अपने Apple खाते में साइन इन किया है, फिर दोबारा कोशिश करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile accedere con Apple. Assicurati di aver effettuato l’accesso al tuo Account Apple in Impostazioni, quindi riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appleでサインインできませんでした。設定でApple Accountにサインインしていることを確認してから、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple로 로그인할 수 없습니다. 설정에서 Apple 계정에 로그인되어 있는지 확인한 다음 다시 시도하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie można zalogować się przez Apple. Upewnij się, że w Ustawieniach jesteś zalogowany na swoje konto Apple, a następnie spróbuj ponownie."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível fazer login com a Apple. Verifique se você está conectado à sua Conta Apple nos Ajustes e tente novamente."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nu s-a putut face conectarea cu Apple. Asigură-te că ești conectat la contul tău Apple în Configurări, apoi încearcă din nou."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось войти через Apple. Убедитесь, что вы вошли в свою учетную запись Apple в Настройках, и повторите попытку."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple ile giriş yapılamadı. Ayarlar’da Apple Hesabınızla giriş yaptığınızdan emin olun ve ardından tekrar deneyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося увійти через Apple. Переконайтеся, що ви увійшли у свій обліковий запис Apple у Параметрах, і спробуйте ще раз."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法通过 Apple 登录。请确保已在“设置”中登录您的 Apple 账户，然后重试。"
+          }
+        }
+      }
+    },
     "Unable to start web authentication session." : {
       "localizations" : {
         "ar" : {
@@ -6486,112 +6746,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無法驗證「%@」方式的代碼。"
-          }
-        }
-      }
-    },
-    "Watch identity metadata version is exhausted." : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تم استنفاد إصدار بيانات تعريف هوية Watch."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Version der Metadaten der Watch-Identität ist ausgeschöpft."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Η έκδοση μεταδεδομένων ταυτότητας Watch έχει εξαντληθεί."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se agotó la versión de los metadatos de identidad de Watch."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La version des métadonnées d’identité de la Watch est épuisée."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Watch पहचान मेटाडेटा संस्करण समाप्त हो गया है।"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La versione dei metadati dell’identità di Watch è esaurita."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WatchのIDメタデータのバージョンを使い切りました。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Watch ID 메타데이터 버전이 소진되었습니다."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wersja metadanych tożsamości Watch została wyczerpana."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A versão dos metadados de identidade do Watch foi esgotada."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Versiunea metadatelor de identitate Watch a fost epuizată."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Версии метаданных идентификации Watch исчерпаны."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Watch kimlik meta verisi sürümü tükendi."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Версії метаданих ідентифікації Watch вичерпано."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Watch 身份元数据版本已耗尽。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Watch 身分中繼資料的版本已用盡。"
           }
         }
       }

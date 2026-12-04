@@ -1,16 +1,17 @@
 import Foundation
 
-/// Lightweight async API client that executes requests through the shared networking pipeline.
 actor APIClient {
   private struct ClerkRequestContext: Equatable {
     let checkpoint: ClerkRequestCheckpoint
     let authorization: String?
     let clientID: String?
+    let sessionID: String?
 
     init(request: URLRequest) {
       checkpoint = request.clerkRequestCheckpoint
       authorization = request.value(forHTTPHeaderField: "Authorization")
       clientID = request.value(forHTTPHeaderField: "x-clerk-client-id")
+      sessionID = request.url?.queryParam(named: "_clerk_session_id")
     }
 
     func apply(to request: inout URLRequest) {
@@ -23,6 +24,9 @@ actor APIClient {
   struct Configuration {
     var sessionConfiguration: URLSessionConfiguration = {
       let configuration = URLSessionConfiguration.default
+      configuration.urlCache = nil
+      configuration.httpCookieStorage = nil
+      configuration.httpShouldSetCookies = false
       configuration.httpAdditionalHeaders = [
         "Accept": "application/json",
       ]
@@ -165,7 +169,7 @@ actor APIClient {
         let value = try request.decode(data, using: decoder)
         try ensureCurrentRuntimeScope()
         let deferredClientSyncMetadata: ClientSyncResponseMetadata? =
-          if !urlRequest.shouldAutomaticallySyncClerkClient {
+          if urlRequest.clerkClientSyncPolicy == .deferToCaller {
             ClientSyncResponseMetadata(response: httpResponse, request: urlRequest)
           } else {
             nil
@@ -204,7 +208,7 @@ actor APIClient {
   private func finishStartupClientRefreshTakeover(_ id: UUID?) async {
     guard let id else { return }
     guard let clerk = try? await runtimeScope.requireCurrentClerk() else { return }
-    await clerk.startupClientRefreshTakeover.finish(id: id)
+    await clerk.runtime.startupClientRefreshTakeover.finish(id: id)
   }
 }
 

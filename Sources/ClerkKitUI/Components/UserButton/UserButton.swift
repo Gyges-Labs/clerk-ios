@@ -153,7 +153,7 @@ public struct UserButton<Route: Hashable, SignedOutContent: View, Destination: V
         signedOutContent()
       }
     }
-    .sheet(item: $presentedSheet) { sheet in
+    .clerkSheet(item: $presentedSheet) { sheet in
       switch sheet {
       case .userProfile:
         UserProfileView(
@@ -166,17 +166,14 @@ public struct UserButton<Route: Hashable, SignedOutContent: View, Destination: V
         #if os(iOS)
         .presentationDragIndicator(.visible)
         #endif
-        .environment(clerk)
       case .sessionTaskAuth:
         AuthView()
           #if os(iOS)
           .presentationDragIndicator(.visible)
           #endif
-          .environment(clerk)
       case .signOut:
         UserButtonSignOutView()
           .contentSizingDetent()
-          .environment(clerk)
       }
     }
     .onChange(of: clerk.user) { _, newValue in
@@ -204,15 +201,30 @@ struct UserButtonToolbarItem: ToolbarContent {
 
   var body: some ToolbarContent {
     #if os(iOS)
-    ToolbarItem(placement: .topBarTrailing) {
-      UserButton(presentationContext: presentationContext)
+    // Xcode 27.0 and 27.1 share a compiler version; gate the new SDK API separately.
+    #if canImport(SwiftUI, _version: 8.0.85)
+    if #available(iOS 27.1, *) {
+      avatarToolbarItem.axisBehavior(.verticalPreferred)
+    } else {
+      avatarToolbarItem
     }
+    #else
+    avatarToolbarItem
+    #endif
     #elseif os(macOS)
     ToolbarItem {
       UserButton(presentationContext: presentationContext)
     }
     #endif
   }
+
+  #if os(iOS)
+  private var avatarToolbarItem: some ToolbarContent {
+    ToolbarItem(placement: .topBarTrailing) {
+      UserButton(presentationContext: presentationContext)
+    }
+  }
+  #endif
 }
 
 extension UserButton {

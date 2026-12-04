@@ -5,6 +5,6 @@
 import Foundation
 
 extension Clerk {
-  public nonisolated static let sdkVersion: String = "1.5.4"
-  nonisolated static let apiVersion: String = "2026-08-20"
+  public nonisolated static let sdkVersion: String = "1.8.0"
+  nonisolated static let apiVersion: String = "2026-11-18"
 }

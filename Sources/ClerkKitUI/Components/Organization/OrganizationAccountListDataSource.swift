@@ -2,115 +2,97 @@
 //  OrganizationAccountListDataSource.swift
 //
 
+#if os(iOS) || os(macOS)
+
 import ClerkKit
 import Foundation
 import Observation
 
 @MainActor
 @Observable
-final class OrganizationAccountListDataSource {
-  let pageSize: Int
-
-  var membershipsPager = OrganizationAccountListPager<OrganizationMembership>()
-  var invitationsPager = OrganizationAccountListPager<UserOrganizationInvitation>()
-  var suggestionsPager = OrganizationAccountListPager<OrganizationSuggestion>()
-  var creationDefaults: OrganizationCreationDefaults?
-  var isLoading = true
+final class OrganizationAccountListDataSource: OrganizationScopedContent {
+  let scope: OrganizationUserScope
+  let memberships: OrganizationPagedList<OrganizationMembership, Void>
+  let invitations: OrganizationPagedList<UserOrganizationInvitation, Void>
+  let suggestions: OrganizationPagedList<OrganizationSuggestion, Void>
+  private(set) var creationDefaults: OrganizationCreationDefaults?
   var error: Error?
+  private var isLoadingCreationDefaults: Bool
+  @ObservationIgnored private var creationDefaultsTask: Task<Void, Never>?
+  @ObservationIgnored private var isRetired = false
+
+  var isLoading: Bool {
+    memberships.isLoading || invitations.isLoading || suggestions.isLoading || isLoadingCreationDefaults
+  }
 
   var hasExistingResources: Bool {
-    !membershipsPager.items.isEmpty || !invitationsPager.items.isEmpty || !suggestionsPager.items.isEmpty
+    !memberships.pager.items.isEmpty || !invitations.pager.items.isEmpty || !suggestions.pager.items.isEmpty
+  }
+
+  var hasFailedLists: Bool {
+    (!memberships.isLoading && !memberships.hasLoaded)
+      || (!invitations.isLoading && !invitations.hasLoaded)
+      || (!suggestions.isLoading && !suggestions.hasLoaded)
   }
 
   var isLoadingMore: Bool {
-    membershipsPager.isLoadingMore || invitationsPager.isLoadingMore || suggestionsPager.isLoadingMore
+    memberships.pager.isLoadingMore || invitations.pager.isLoadingMore || suggestions.pager.isLoadingMore
   }
 
   var hasNextPage: Bool {
-    membershipsPager.hasNextPage || invitationsPager.hasNextPage || suggestionsPager.hasNextPage
+    memberships.pager.hasNextPage || invitations.pager.hasNextPage || suggestions.pager.hasNextPage
   }
 
-  init(pageSize: Int = 10) {
-    self.pageSize = pageSize
-  }
-
-  func loadInitial(user: User?, includeCreationDefaults: Bool) async {
-    guard let user else {
-      isLoading = false
-      return
+  init(scope: OrganizationUserScope, pageSize: Int = 10) {
+    let user = scope.user
+    self.scope = scope
+    memberships = OrganizationPagedList(name: "memberships", isLoading: true) { _, offset, _ in
+      try await user.getOrganizationMemberships(offset: offset, pageSize: pageSize)
     }
+    invitations = OrganizationPagedList(name: "invitations", isLoading: true) { _, offset, _ in
+      try await user.getOrganizationInvitations(offset: offset, pageSize: pageSize, status: ["pending"])
+    }
+    suggestions = OrganizationPagedList(name: "suggestions", isLoading: true) { _, offset, _ in
+      try await user.getOrganizationSuggestions(offset: offset, pageSize: pageSize, status: ["pending", "accepted"])
+    }
+    isLoadingCreationDefaults = scope.includesCreationDefaults
 
-    isLoading = true
-    defer { isLoading = false }
+    let reportError: @MainActor (Error) -> Void = { [weak self] error in
+      self?.error = error
+    }
+    memberships.onError = reportError
+    invitations.onError = reportError
+    suggestions.onError = reportError
+  }
+
+  func start() {
+    reload()
+  }
+
+  func retire() {
+    isRetired = true
+    memberships.retire()
+    invitations.retire()
+    suggestions.retire()
+    creationDefaultsTask?.cancel()
+    creationDefaultsTask = nil
+  }
+
+  func reload() {
+    guard !isRetired else { return }
 
     error = nil
-
-    do {
-      async let fetchedMemberships = user.getOrganizationMemberships(page: 1, pageSize: pageSize)
-      async let fetchedInvitations = user.getOrganizationInvitations(page: 1, pageSize: pageSize, status: ["pending"])
-      async let fetchedSuggestions = user.getOrganizationSuggestions(page: 1, pageSize: pageSize, status: ["pending", "accepted"])
-      async let fetchedDefaults = fetchCreationDefaults(user: user, isEnabled: includeCreationDefaults)
-
-      let membershipsResult = try await fetchedMemberships
-      let invitationsResult = try await fetchedInvitations
-      let suggestionsResult = try await fetchedSuggestions
-
-      membershipsPager.replace(with: membershipsResult)
-      invitationsPager.replace(with: invitationsResult)
-      suggestionsPager.replace(with: suggestionsResult)
-      creationDefaults = await fetchedDefaults
-    } catch {
-      self.error = error
-    }
-  }
-
-  func loadMoreMemberships(user: User?) async {
-    guard let user, !isLoadingMore, membershipsPager.hasNextPage else { return }
-
-    membershipsPager.isLoadingMore = true
-    defer { membershipsPager.isLoadingMore = false }
-
-    do {
-      let result = try await user.getOrganizationMemberships(offset: membershipsPager.offset, pageSize: pageSize)
-      membershipsPager.append(result)
-    } catch {
-      self.error = error
-    }
-  }
-
-  func loadMoreInvitations(user: User?) async {
-    guard let user, !isLoadingMore, invitationsPager.hasNextPage else { return }
-
-    invitationsPager.isLoadingMore = true
-    defer { invitationsPager.isLoadingMore = false }
-
-    do {
-      let result = try await user.getOrganizationInvitations(offset: invitationsPager.offset, pageSize: pageSize, status: ["pending"])
-      invitationsPager.append(result)
-    } catch {
-      self.error = error
-    }
-  }
-
-  func loadMoreSuggestions(user: User?) async {
-    guard let user, !isLoadingMore, suggestionsPager.hasNextPage else { return }
-
-    suggestionsPager.isLoadingMore = true
-    defer { suggestionsPager.isLoadingMore = false }
-
-    do {
-      let result = try await user.getOrganizationSuggestions(offset: suggestionsPager.offset, pageSize: pageSize, status: ["pending", "accepted"])
-      suggestionsPager.append(result)
-    } catch {
-      self.error = error
-    }
+    memberships.reload()
+    invitations.reload()
+    suggestions.reload()
+    loadCreationDefaultsIfNeeded()
   }
 
   func acceptInvitation(_ invitation: UserOrganizationInvitation) async {
     do {
-      let accepted = try await invitation.accept()
-      invitationsPager.replace(accepted)
-      invitationsPager.removeOneFromPagination()
+      try await invitations.mutate(invitation, as: .accepting) {
+        try await .resolve(invitation.accept())
+      }
     } catch {
       self.error = error
     }
@@ -118,21 +100,36 @@ final class OrganizationAccountListDataSource {
 
   func acceptSuggestion(_ suggestion: OrganizationSuggestion) async {
     do {
-      let accepted = try await suggestion.accept()
-      suggestionsPager.replace(accepted)
+      try await suggestions.mutate(suggestion, as: .accepting) {
+        try await .replace(suggestion.accept())
+      }
     } catch {
       self.error = error
     }
   }
 
-  private func fetchCreationDefaults(user: User, isEnabled: Bool) async -> OrganizationCreationDefaults? {
-    guard isEnabled else { return nil }
+  private func loadCreationDefaultsIfNeeded() {
+    guard scope.includesCreationDefaults, creationDefaults == nil, creationDefaultsTask == nil else { return }
 
-    do {
-      return try await user.getOrganizationCreationDefaults()
-    } catch {
-      ClerkLogger.error("Failed to fetch organization creation defaults", error: error)
-      return nil
+    isLoadingCreationDefaults = true
+    let user = scope.user
+    creationDefaultsTask = Task { [weak self] in
+      let defaults: OrganizationCreationDefaults?
+      do {
+        defaults = try await user.getOrganizationCreationDefaults()
+      } catch {
+        if !error.isCancellationError {
+          ClerkLogger.error("Failed to fetch organization creation defaults", error: error)
+        }
+        defaults = nil
+      }
+      guard let self, !isRetired else { return }
+
+      creationDefaults = defaults
+      isLoadingCreationDefaults = false
+      creationDefaultsTask = nil
     }
   }
 }
+
+#endif

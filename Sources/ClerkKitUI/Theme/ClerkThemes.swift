@@ -9,14 +9,12 @@ import Foundation
 import SwiftUI
 
 extension ClerkTheme {
-  @MainActor
   public static let `default`: ClerkTheme = .init(
     colors: .default,
     fonts: .default,
     design: .default
   )
 
-  @MainActor
   public static let clerk: ClerkTheme = .init(
     colors: .init(
       primary: Color(.clerkPrimary),
@@ -34,13 +32,20 @@ extension ClerkTheme {
 extension EnvironmentValues {
   public var clerkTheme: ClerkTheme {
     get { self[ClerkThemeEnvironmentKey.self] }
+    set {
+      self[ClerkThemeEnvironmentKey.self] = newValue
+      updateRequiredAppearanceRecorder.record(.theme(newValue))
+    }
+  }
+
+  var clerkThemeWithoutRecording: ClerkTheme {
+    get { self[ClerkThemeEnvironmentKey.self] }
     set { self[ClerkThemeEnvironmentKey.self] = newValue }
   }
 }
 
-/// Create a custom environment key
-private struct ClerkThemeEnvironmentKey: @preconcurrency EnvironmentKey {
-  @MainActor static var defaultValue: ClerkTheme = .default
+private struct ClerkThemeEnvironmentKey: EnvironmentKey {
+  static let defaultValue: ClerkTheme = .default
 }
 
 #endif

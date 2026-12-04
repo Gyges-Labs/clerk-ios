@@ -13,8 +13,6 @@ struct UserProfileMfaSection: View {
   @Environment(\.clerkTheme) private var theme
   @Environment(UserProfileSheetNavigation.self) private var navigation
 
-  @State private var addMfaHeight: CGFloat = 400
-
   private var user: User? {
     clerk.user
   }
@@ -64,24 +62,21 @@ struct UserProfileMfaSection: View {
           }
         }
 
-        UserProfileButtonRow(
-          text: "Add two-step verification",
-          accessibilityIdentifier: ClerkAccessibilityIdentifiers.UserProfile.Security.addMfa
-        ) {
-          navigation.chooseMfaTypeIsPresented = true
+        if let user, clerk.environment?.mfaMethodsAvailableToAdd(for: user).isEmpty == false {
+          UserProfileButtonRow(
+            text: "Add two-step verification",
+            accessibilityIdentifier: ClerkAccessibilityIdentifiers.UserProfile.Security.addMfa
+          ) {
+            navigation.chooseMfaTypeIsPresented = true
+          }
         }
       }
       .background(theme.colors.background)
     } header: {
       UserProfileSectionHeader(text: "TWO-STEP VERIFICATION")
     }
-    .sheet(isPresented: $navigation.chooseMfaTypeIsPresented) {
-      UserProfileAddMfaView(contentHeight: $addMfaHeight)
-      #if os(iOS)
-      .presentationDetents([.height(addMfaHeight)])
-      #endif
-      .environment(clerk)
-      .environment(navigation)
+    .clerkSheet(isPresented: $navigation.chooseMfaTypeIsPresented) {
+      UserProfileAddMfaView()
     }
   }
 }
