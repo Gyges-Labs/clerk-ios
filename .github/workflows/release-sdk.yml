@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Ensure actor is maintainer or admin on main
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9.0.0
         env:
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         with:
@@ -67,7 +67,7 @@ jobs:
       version_already_set: ${{ steps.prepare.outputs.version_already_set }}
     steps:
       - name: Checkout triggering commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -139,7 +139,7 @@ jobs:
           echo "Release commit: $release_sha"
 
   start-manual-ci:
-    name: Start Manual CI check
+    name: Start CI passed check
     needs: prepare-release
     if: needs.prepare-release.outputs.version_already_set != 'true'
     runs-on: ubuntu-latest
@@ -147,9 +147,9 @@ jobs:
       checks: write
       contents: read
     outputs:
-      manual_check_run_id: ${{ steps.start.outputs.manual_check_run_id }}
+      ci_passed_check_run_id: ${{ steps.start.outputs.ci_passed_check_run_id }}
     steps:
-      - name: Create or update Manual CI check
+      - name: Create or update CI passed check
         id: start
         env:
           GH_TOKEN: ${{ github.token }}
@@ -161,42 +161,42 @@ jobs:
           set -euo pipefail
 
           run_url="$SERVER_URL/$REPO/actions/runs/$RUN_ID"
-          latest_manual_ci="$(
+          latest_ci_passed="$(
             gh api --method GET "repos/$REPO/commits/$RELEASE_SHA/check-runs" \
-              -f check_name="Manual CI" \
+              -f check_name="CI passed" \
               --jq '.check_runs | sort_by(.started_at // .created_at) | last // {}'
           )"
-          latest_manual_ci_id="$(jq -r '.id // ""' <<< "$latest_manual_ci")"
-          latest_manual_ci_status="$(jq -r '.status // ""' <<< "$latest_manual_ci")"
+          latest_ci_passed_id="$(jq -r '.id // ""' <<< "$latest_ci_passed")"
+          latest_ci_passed_status="$(jq -r '.status // ""' <<< "$latest_ci_passed")"
 
-          if [ -n "$latest_manual_ci_id" ] \
-            && { [ "$latest_manual_ci_status" = "queued" ] \
-              || [ "$latest_manual_ci_status" = "requested" ] \
-              || [ "$latest_manual_ci_status" = "waiting" ] \
-              || [ "$latest_manual_ci_status" = "pending" ] \
-              || [ "$latest_manual_ci_status" = "in_progress" ]; }; then
-            gh api --method PATCH "repos/$REPO/check-runs/$latest_manual_ci_id" \
+          if [ -n "$latest_ci_passed_id" ] \
+            && { [ "$latest_ci_passed_status" = "queued" ] \
+              || [ "$latest_ci_passed_status" = "requested" ] \
+              || [ "$latest_ci_passed_status" = "waiting" ] \
+              || [ "$latest_ci_passed_status" = "pending" ] \
+              || [ "$latest_ci_passed_status" = "in_progress" ]; }; then
+            gh api --method PATCH "repos/$REPO/check-runs/$latest_ci_passed_id" \
               -f status=in_progress \
               -f details_url="$run_url" \
               -f started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-              -f "output[title]=Manual CI" \
+              -f "output[title]=CI passed" \
               -f "output[summary]=Release CI is running for this commit."
-            manual_check_run_id="$latest_manual_ci_id"
+            ci_passed_check_run_id="$latest_ci_passed_id"
           else
-            manual_check_run_id="$(
+            ci_passed_check_run_id="$(
               gh api --method POST "repos/$REPO/check-runs" \
-                -f name="Manual CI" \
+                -f name="CI passed" \
                 -f head_sha="$RELEASE_SHA" \
                 -f status=in_progress \
                 -f details_url="$run_url" \
                 -f started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-                -f "output[title]=Manual CI" \
+                -f "output[title]=CI passed" \
                 -f "output[summary]=Release CI is running for this commit." \
                 --jq '.id'
             )"
           fi
 
-          echo "manual_check_run_id=$manual_check_run_id" >> "$GITHUB_OUTPUT"
+          echo "ci_passed_check_run_id=$ci_passed_check_run_id" >> "$GITHUB_OUTPUT"
 
   checks:
     name: Shared checks (with integration tests)
@@ -214,12 +214,28 @@ jobs:
       report_check_runs: ${{ needs.prepare-release.outputs.version_already_set != 'true' }}
       check_run_sha: ${{ needs.prepare-release.outputs.release_sha }}
       check_run_target_url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      check_run_name_prefix: Manual CI
       run_integration_tests: true
+      macos_runner: blacksmith-6vcpu-macos-26
     secrets: inherit
 
+  e2e-tests:
+    name: Verify end-to-end tests
+    needs: prepare-release
+    permissions:
+      actions: read
+      checks: write
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/verify-e2e.yml
+    with:
+      checkout_ref: ${{ needs.prepare-release.outputs.release_sha }}
+      check_run_sha: ${{ needs.prepare-release.outputs.version_already_set != 'true' && needs.prepare-release.outputs.release_sha || '' }}
+      macos_runner: blacksmith-6vcpu-macos-27
+    secrets:
+      MOBILE_VERIFICATION_PLATFORM_API_KEY: ${{ secrets.MOBILE_VERIFICATION_PLATFORM_API_KEY }}
+
   report-manual-ci:
-    name: Report Manual CI check
+    name: Report CI passed check
     needs:
       - prepare-release
       - start-manual-ci
@@ -229,10 +245,10 @@ jobs:
     permissions:
       checks: write
     steps:
-      - name: Report Manual CI result
+      - name: Report CI passed result
         env:
           GH_TOKEN: ${{ github.token }}
-          MANUAL_CHECK_RUN_ID: ${{ needs.start-manual-ci.outputs.manual_check_run_id }}
+          CI_PASSED_CHECK_RUN_ID: ${{ needs.start-manual-ci.outputs.ci_passed_check_run_id }}
           REPO: ${{ github.repository }}
           RESULT: ${{ needs.checks.result }}
           RUN_ID: ${{ github.run_id }}
@@ -243,27 +259,27 @@ jobs:
           case "$RESULT" in
             success)
               conclusion="success"
-              summary="Manual CI completed successfully."
+              summary="The release checks passed."
               exit_status=0
               ;;
             cancelled)
               conclusion="cancelled"
-              summary="Manual CI was cancelled."
+              summary="The release checks were cancelled."
               exit_status=1
               ;;
             *)
               conclusion="failure"
-              summary="Manual CI failed."
+              summary="The release checks failed."
               exit_status=1
               ;;
           esac
 
-          gh api --method PATCH "repos/$REPO/check-runs/$MANUAL_CHECK_RUN_ID" \
+          gh api --method PATCH "repos/$REPO/check-runs/$CI_PASSED_CHECK_RUN_ID" \
             -f status=completed \
             -f conclusion="$conclusion" \
             -f completed_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             -f details_url="$SERVER_URL/$REPO/actions/runs/$RUN_ID" \
-            -f "output[title]=Manual CI" \
+            -f "output[title]=CI passed" \
             -f "output[summary]=$summary"
 
           exit "$exit_status"
@@ -273,15 +289,16 @@ jobs:
     needs:
       - prepare-release
       - checks
+      - e2e-tests
       - report-manual-ci
-    if: always() && needs.prepare-release.result == 'success' && needs.checks.result == 'success' && (needs.prepare-release.outputs.version_already_set == 'true' || needs.report-manual-ci.result == 'success')
+    if: always() && needs.prepare-release.result == 'success' && needs.checks.result == 'success' && needs.e2e-tests.result == 'success' && (needs.prepare-release.outputs.version_already_set == 'true' || needs.report-manual-ci.result == 'success')
     runs-on: macos-26
     env:
       RELEASE_VERSION: ${{ inputs.version }}
 
     steps:
       - name: Checkout release commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
         with:
           ref: ${{ needs.prepare-release.outputs.release_sha }}
           fetch-depth: 0
@@ -336,20 +353,88 @@ jobs:
           set -euo pipefail
           git push origin --delete "$RELEASE_BRANCH" || true
 
-      - name: Determine prerelease flag
-        id: prerelease
+      - name: Publish GitHub Release with generated notes
+        env:
+          GH_TOKEN: ${{ secrets.IOS_RELEASE_PUSH_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
+          set -euo pipefail
+
+          prerelease=false
           if [[ "$RELEASE_VERSION" == *-* ]]; then
-            echo "value=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "value=false" >> "$GITHUB_OUTPUT"
+            prerelease=true
           fi
 
-      - name: Publish GitHub Release with generated notes
-        uses: softprops/action-gh-release@v2
+          lookup="$(gh api --include "repos/$GH_REPO/releases/tags/$RELEASE_VERSION" 2>&1 || true)"
+          status="$(head -n 1 <<< "$lookup" | awk '{ print $2 }')"
+
+          case "$status" in
+            200)
+              echo "ℹ️ Release '$RELEASE_VERSION' already exists; updating its title and prerelease flag and keeping its notes."
+              gh release edit "$RELEASE_VERSION" --title "$RELEASE_VERSION" --prerelease="$prerelease"
+              ;;
+            404)
+              gh release create "$RELEASE_VERSION" --verify-tag --title "$RELEASE_VERSION" --generate-notes --prerelease="$prerelease"
+              ;;
+            *)
+              echo "❌ Couldn't check whether release '$RELEASE_VERSION' exists (HTTP status '${status:-none}')."
+              echo "$lookup"
+              exit 1
+              ;;
+          esac
+
+  notify-blocked-release:
+    name: Notify Slack of a blocked release
+    needs:
+      - start-manual-ci
+      - checks
+      - e2e-tests
+    if: >-
+      always() &&
+      (contains(needs.*.result, 'failure') || (contains(needs.*.result, 'cancelled') && !cancelled()))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the script that names the gates
+        uses: actions/checkout@v7.0.1
         with:
-          tag_name: ${{ inputs.version }}
-          name: ${{ inputs.version }}
-          generate_release_notes: true
-          prerelease: ${{ steps.prerelease.outputs.value }}
-          token: ${{ secrets.IOS_RELEASE_PUSH_TOKEN }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts/nightly-failure-message.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Notify Slack
+        if: always()
+        env:
+          SLACK_MOBILE_TEAM_ALERTS_WEBHOOK_URL: ${{ secrets.SLACK_MOBILE_TEAM_ALERTS_WEBHOOK_URL }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$SLACK_MOBILE_TEAM_ALERTS_WEBHOOK_URL" ]; then
+            echo "::warning::SLACK_MOBILE_TEAM_ALERTS_WEBHOOK_URL is not configured; skipping Slack notification"
+            exit 0
+          fi
+
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if ! blocked="$(RELEASE="$RELEASE_VERSION" node .github/scripts/nightly-failure-message.mjs --release 'checks=shared checks' 'e2e-tests=end-to-end tests' 'start-manual-ci=starting the CI passed check')"; then
+            echo "::warning::Could not name the release or the gates that stopped it; the message names neither"
+            blocked="release blocked"
+          fi
+          message=":red_circle: $GITHUB_REPOSITORY $blocked · <$run_url|View the run>"
+
+          PAYLOAD=$(jq -n --arg text "$message" '{text: $text, unfurl_links: false, unfurl_media: false}')
+
+          curl --fail-with-body \
+            --connect-timeout 10 \
+            --max-time 30 \
+            --retry 3 \
+            --retry-delay 5 \
+            --retry-max-time 60 \
+            --retry-all-errors \
+            --request POST \
+            --header "Content-type: application/json" \
+            --data "$PAYLOAD" \
+            "$SLACK_MOBILE_TEAM_ALERTS_WEBHOOK_URL"

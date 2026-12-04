@@ -15,12 +15,12 @@ struct UserProfileAddMfaView: View {
   @Environment(UserProfileSheetNavigation.self) private var navigation
 
   @State private var error: Error?
-
-  @Binding private var contentHeight: CGFloat
+  @State private var navigationInset: CGFloat?
 
   enum PresentedView: Identifiable, Hashable {
     case sms
     case authApp(TOTPResource)
+    case backupCodes([String])
 
     var id: Self {
       self
@@ -34,20 +34,12 @@ struct UserProfileAddMfaView: View {
         UserProfileMfaAddSmsView()
       case let .authApp(totp):
         UserProfileMfaAddTotpView(totp: totp)
+      case let .backupCodes(backupCodes):
+        NavigationStack {
+          BackupCodesView(backupCodes: backupCodes)
+        }
       }
     }
-  }
-
-  private var extraContentHeight: CGFloat {
-    #if os(iOS)
-    if #available(iOS 26.0, *) {
-      0
-    } else {
-      7
-    }
-    #else
-    0
-    #endif
   }
 
   private var environment: Clerk.Environment? {
@@ -58,10 +50,9 @@ struct UserProfileAddMfaView: View {
     clerk.user
   }
 
-  init(
-    contentHeight: Binding<CGFloat> = .constant(0)
-  ) {
-    _contentHeight = contentHeight
+  private var availableMethods: [Clerk.Environment.MfaMethod] {
+    guard let environment, let user else { return [] }
+    return environment.mfaMethodsAvailableToAdd(for: user)
   }
 
   var body: some View {
@@ -77,7 +68,7 @@ struct UserProfileAddMfaView: View {
 
           VStack(spacing: 0) {
             Group {
-              if environment?.mfaPhoneCodeIsEnabled == true {
+              if availableMethods.contains(.phoneCode) {
                 Button {
                   navigation.chooseMfaTypeIsPresented = false
                   navigation.presentedAddMfaType = .sms
@@ -87,7 +78,7 @@ struct UserProfileAddMfaView: View {
                 .accessibilityIdentifier(ClerkAccessibilityIdentifiers.UserProfile.Mfa.smsCode)
               }
 
-              if environment?.mfaAuthenticatorAppIsEnabled == true, user?.totpEnabled != true {
+              if availableMethods.contains(.authenticatorApp) {
                 AsyncButton {
                   await createTotp()
                 } label: { isRunning in
@@ -96,19 +87,25 @@ struct UserProfileAddMfaView: View {
                 }
                 .accessibilityIdentifier(ClerkAccessibilityIdentifiers.UserProfile.Mfa.authenticatorApp)
               }
+
+              if availableMethods.contains(.backupCodes) {
+                AsyncButton {
+                  await createBackupCodes()
+                } label: { isRunning in
+                  UserProfileRowView(icon: "icon-lock", text: "Backup codes")
+                    .overlayProgressView(isActive: isRunning)
+                }
+                .accessibilityIdentifier(ClerkAccessibilityIdentifiers.UserProfile.Mfa.backupCodes)
+              }
             }
             .overlay(alignment: .bottom) {
-              Rectangle()
-                .frame(height: 1)
-                .foregroundStyle(theme.colors.border)
+              SeparatorLine()
             }
             .buttonStyle(.pressedBackground)
             .simultaneousGesture(TapGesture())
           }
           .overlay(alignment: .top) {
-            Rectangle()
-              .frame(height: 1)
-              .foregroundStyle(theme.colors.border)
+            SeparatorLine()
           }
         }
         .padding(.top, 24)
@@ -129,18 +126,15 @@ struct UserProfileAddMfaView: View {
               .foregroundStyle(theme.colors.foreground)
           }
         }
-        #if os(iOS)
-        .onGeometryChange(for: CGFloat.self) { proxy in
-          proxy.size.height
-        } action: { newValue in
-          contentHeight = newValue + UITabBarController().tabBar.frame.size.height + extraContentHeight
-        }
-        #endif
+        .contentSizedSheet(additionalHeight: navigationInset)
       }
       #if os(macOS)
       .frame(minWidth: 460, maxWidth: 620)
       #endif
       .scrollBounceBehavior(.basedOnSize)
+      .onGeometryChange(for: CGFloat.self) { geometry in
+        geometry.safeAreaInsets.top
+      } action: { navigationInset = $0 }
     }
   }
 }
@@ -156,6 +150,19 @@ extension UserProfileAddMfaView {
     } catch {
       self.error = error
       ClerkLogger.error("Failed to create TOTP", error: error)
+    }
+  }
+
+  private func createBackupCodes() async {
+    guard let user else { return }
+
+    do {
+      let backupCodes = try await user.createBackupCodes()
+      navigation.chooseMfaTypeIsPresented = false
+      navigation.presentedAddMfaType = .backupCodes(backupCodes.codes)
+    } catch {
+      self.error = error
+      ClerkLogger.error("Failed to create backup codes", error: error)
     }
   }
 }

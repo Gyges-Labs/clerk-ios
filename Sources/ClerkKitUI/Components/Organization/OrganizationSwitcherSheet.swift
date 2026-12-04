@@ -16,7 +16,7 @@ struct OrganizationSwitcherSheet: View {
   private let onManageOrganization: () -> Void
   private let onSwitchAccount: () -> Void
 
-  @State private var contentHeight: CGFloat = 220
+  @State private var navigationInset: CGFloat?
 
   init(
     organization: Organization,
@@ -36,6 +36,7 @@ struct OrganizationSwitcherSheet: View {
         VStack(spacing: 0) {
           organizationRow
           Divider()
+            .spanningSideSafeAreas()
 
           Button {
             onManageOrganization()
@@ -44,6 +45,7 @@ struct OrganizationSwitcherSheet: View {
           }
           .buttonStyle(.pressedBackground)
           Divider()
+            .spanningSideSafeAreas()
 
           Button {
             onSwitchAccount()
@@ -59,19 +61,12 @@ struct OrganizationSwitcherSheet: View {
             }
           )
         }
-        #if os(iOS)
-        .onGeometryChange(
-          for: CGFloat.self,
-          of: { proxy in
-            proxy.size.height
-          },
-          action: { newValue in
-            contentHeight = newValue + UITabBarController().tabBar.frame.size.height
-          }
-        )
-        #endif
+        .contentSizedSheet(additionalHeight: navigationInset)
       }
       .scrollBounceBehavior(.basedOnSize)
+      .onGeometryChange(for: CGFloat.self) { geometry in
+        geometry.safeAreaInsets.top
+      } action: { navigationInset = $0 }
       #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
       #endif
@@ -79,15 +74,8 @@ struct OrganizationSwitcherSheet: View {
       .preGlassDetentSheetBackground()
       .toolbar {
         #if os(iOS)
-        ToolbarItem(placement: .topBarTrailing) {
-          Button {
-            dismiss()
-          } label: {
-            Text("Done", bundle: .module)
-              .font(theme.fonts.body)
-              .fontWeight(.semibold)
-              .foregroundStyle(theme.colors.primary)
-          }
+        DoneToolbarItem(accessibilityIdentifier: ClerkAccessibilityIdentifiers.Organization.Switcher.doneButton) {
+          dismiss()
         }
         #endif
 
@@ -98,9 +86,7 @@ struct OrganizationSwitcherSheet: View {
         }
       }
     }
-    #if os(iOS)
-    .presentationDetents([.height(contentHeight)])
-    #elseif os(macOS)
+    #if os(macOS)
     .frame(minWidth: 420, maxWidth: 520)
     #endif
   }

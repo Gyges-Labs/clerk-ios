@@ -16,7 +16,10 @@ public protocol ClerkResponseMiddleware: Sendable {
   func validate(_ response: HTTPURLResponse, data: Data, for request: URLRequest) async throws
 }
 
-/// Allows middleware to influence retry decisions.
+protocol ClerkResponseObserver: Sendable {
+  func observe(_ response: HTTPURLResponse, data: Data, for request: URLRequest) async
+}
+
 protocol NetworkRetryMiddleware: Sendable {
   func shouldRetry(
     request: URLRequest,
@@ -26,21 +29,23 @@ protocol NetworkRetryMiddleware: Sendable {
   ) async throws -> Bool
 }
 
-/// Describes the order of execution for networking middleware.
 struct NetworkingPipeline {
   private let requestMiddleware: [any ClerkRequestMiddleware]
   private let customRequestMiddleware: [any ClerkRequestMiddleware]
+  private let responseObservers: [any ClerkResponseObserver]
   private let responseMiddleware: [any ClerkResponseMiddleware]
   private let retryMiddleware: [any NetworkRetryMiddleware]
 
   init(
     requestMiddleware: [any ClerkRequestMiddleware] = [],
     customRequestMiddleware: [any ClerkRequestMiddleware] = [],
+    responseObservers: [any ClerkResponseObserver] = [],
     responseMiddleware: [any ClerkResponseMiddleware] = [],
     retryMiddleware: [any NetworkRetryMiddleware] = []
   ) {
     self.requestMiddleware = requestMiddleware
     self.customRequestMiddleware = customRequestMiddleware
+    self.responseObservers = responseObservers
     self.responseMiddleware = responseMiddleware
     self.retryMiddleware = retryMiddleware
   }
@@ -63,6 +68,9 @@ struct NetworkingPipeline {
   }
 
   func validate(_ response: HTTPURLResponse, data: Data, for request: URLRequest) async throws {
+    for observer in responseObservers {
+      await observer.observe(response, data: data, for: request)
+    }
     for middleware in responseMiddleware {
       try await middleware.validate(response, data: data, for: request)
     }
@@ -86,6 +94,7 @@ extension NetworkingPipeline {
     NetworkingPipeline(
       requestMiddleware: requestMiddleware,
       customRequestMiddleware: customRequestMiddleware + middleware,
+      responseObservers: responseObservers,
       responseMiddleware: responseMiddleware,
       retryMiddleware: retryMiddleware
     )
@@ -95,6 +104,7 @@ extension NetworkingPipeline {
     NetworkingPipeline(
       requestMiddleware: requestMiddleware,
       customRequestMiddleware: customRequestMiddleware,
+      responseObservers: responseObservers,
       responseMiddleware: middleware + responseMiddleware,
       retryMiddleware: retryMiddleware
     )
@@ -111,6 +121,10 @@ extension NetworkingPipeline {
         ClerkURLEncodedFormEncoderMiddleware(),
         ClerkRequestLoggingMiddleware(),
       ],
+      responseObservers: [
+        ClerkServerClockResponseMiddleware(runtimeScope: runtimeScope),
+        ClerkAppVersionSupportResponseMiddleware(runtimeScope: runtimeScope),
+      ],
       responseMiddleware: [
         ClerkResponseLoggingMiddleware(),
         ClerkClientSyncResponseMiddleware(runtimeScope: runtimeScope),
@@ -126,7 +140,7 @@ extension NetworkingPipeline {
 }
 
 extension HTTPURLResponse {
-  private static let httpDateFormatter: DateFormatter = {
+  static let httpDateFormatter: DateFormatter = {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.timeZone = TimeZone(identifier: "GMT")
@@ -143,7 +157,6 @@ extension HTTPURLResponse {
 struct ClerkRequestCheckpoint: Equatable {
   let requestSequence: Int?
   let clientResponseGeneration: ClientResponseGeneration?
-  let sharedSessionBaseGeneration: UInt64?
   let isCanonicalClientRequest: Bool
   let requestDeviceToken: String?
   let authFlowRegistrationId: UUID?
@@ -151,14 +164,12 @@ struct ClerkRequestCheckpoint: Equatable {
   init(
     requestSequence: Int?,
     clientResponseGeneration: ClientResponseGeneration?,
-    sharedSessionBaseGeneration: UInt64?,
     isCanonicalClientRequest: Bool,
     requestDeviceToken: String?,
     authFlowRegistrationId: UUID? = nil
   ) {
     self.requestSequence = requestSequence
     self.clientResponseGeneration = clientResponseGeneration
-    self.sharedSessionBaseGeneration = sharedSessionBaseGeneration
     self.isCanonicalClientRequest = isCanonicalClientRequest
     self.requestDeviceToken = requestDeviceToken
     self.authFlowRegistrationId = authFlowRegistrationId
@@ -168,7 +179,6 @@ struct ClerkRequestCheckpoint: Equatable {
     self.init(
       requestSequence: request.clerkRequestSequence,
       clientResponseGeneration: request.clerkClientResponseGeneration,
-      sharedSessionBaseGeneration: request.clerkSharedSessionBaseGeneration,
       isCanonicalClientRequest: request.clerkIsCanonicalClientRequest,
       requestDeviceToken: request.clerkRequestDeviceToken,
       authFlowRegistrationId: request.clerkAuthFlowRegistrationId
@@ -184,12 +194,12 @@ extension URLRequest {
   private static let clerkRequestSequenceKey = "com.clerk.request-sequence"
   private static let clerkStartupClientRefreshTakeoverIDKey = "com.clerk.startup-client-refresh-takeover-id"
   private static let clerkClientResponseGenerationKey = "com.clerk.client-response-generation"
-  private static let clerkSharedSessionBaseGenerationKey = "com.clerk.shared-session-base-generation"
   private static let clerkCanonicalClientRequestKey = "com.clerk.canonical-client-request"
   private static let clerkRequestDeviceTokenKey = "com.clerk.request-device-token"
   private static let clerkAuthFlowRegistrationIdKey = "com.clerk.auth-flow-registration-id"
-  private static let clerkAutomaticClientSyncKey = "com.clerk.automatic-client-sync"
+  private static let clerkClientSyncPolicyKey = "com.clerk.client-sync-policy"
   private static let clerkBodyLoggingKey = "com.clerk.body-logging"
+  private static let clerkActiveSessionScopeKey = "com.clerk.active-session-scope"
 
   var clerkRequestCheckpoint: ClerkRequestCheckpoint {
     ClerkRequestCheckpoint(request: self)
@@ -215,13 +225,6 @@ extension URLRequest {
     )
   }
 
-  var clerkSharedSessionBaseGeneration: UInt64? {
-    (URLProtocol.property(
-      forKey: Self.clerkSharedSessionBaseGenerationKey,
-      in: self
-    ) as? NSNumber)?.uint64Value
-  }
-
   var clerkIsCanonicalClientRequest: Bool {
     (URLProtocol.property(
       forKey: Self.clerkCanonicalClientRequestKey,
@@ -243,12 +246,17 @@ extension URLRequest {
     return UUID(uuidString: value)
   }
 
-  var shouldAutomaticallySyncClerkClient: Bool {
-    URLProtocol.property(forKey: Self.clerkAutomaticClientSyncKey, in: self) as? Bool ?? true
+  var clerkClientSyncPolicy: ClientSyncPolicy {
+    (URLProtocol.property(forKey: Self.clerkClientSyncPolicyKey, in: self) as? String)
+      .flatMap(ClientSyncPolicy.init(rawValue:)) ?? .apply
   }
 
   var shouldLogClerkBodies: Bool {
     URLProtocol.property(forKey: Self.clerkBodyLoggingKey, in: self) as? Bool ?? true
+  }
+
+  var isScopedToClerkActiveSession: Bool {
+    URLProtocol.property(forKey: Self.clerkActiveSessionScopeKey, in: self) as? Bool ?? false
   }
 
   mutating func setClerkRequestSequence(_ sequence: Int) {
@@ -282,13 +290,6 @@ extension URLRequest {
     )
   }
 
-  mutating func setClerkSharedSessionBaseGeneration(_ generation: UInt64) {
-    setClerkProperty(
-      NSNumber(value: generation),
-      key: Self.clerkSharedSessionBaseGenerationKey
-    )
-  }
-
   mutating func setClerkCanonicalClientRequest(_ isCanonical: Bool) {
     setClerkProperty(
       NSNumber(value: isCanonical),
@@ -310,10 +311,6 @@ extension URLRequest {
       (
         value: checkpoint.clientResponseGeneration?.propertyListValue,
         key: Self.clerkClientResponseGenerationKey
-      ),
-      (
-        value: checkpoint.sharedSessionBaseGeneration.map { NSNumber(value: $0) },
-        key: Self.clerkSharedSessionBaseGenerationKey
       ),
       (
         value: NSNumber(value: checkpoint.isCanonicalClientRequest),
@@ -346,11 +343,15 @@ extension URLRequest {
     self = mutableRequest as URLRequest
   }
 
-  mutating func disableAutomaticClerkClientSync() {
-    setClerkProperty(NSNumber(value: false), key: Self.clerkAutomaticClientSyncKey)
+  mutating func setClerkClientSyncPolicy(_ policy: ClientSyncPolicy) {
+    setClerkProperty(policy.rawValue, key: Self.clerkClientSyncPolicyKey)
   }
 
   mutating func disableClerkBodyLogging() {
     setClerkProperty(NSNumber(value: false), key: Self.clerkBodyLoggingKey)
+  }
+
+  mutating func scopeToClerkActiveSession() {
+    setClerkProperty(NSNumber(value: true), key: Self.clerkActiveSessionScopeKey)
   }
 }

@@ -112,8 +112,8 @@ struct PrimaryButtonStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .font(font)
-      .fontWeight(theme.design.buttonFontWeight)
-      .underline(isLinkStyle && theme.design.linkUnderline)
+      .fontWeight(ifSet: theme.design.buttonFontWeight)
+      .underline(ifActive: isLinkStyle && theme.design.linkUnderline)
       .foregroundStyle(foregroundStyle)
       .padding(8)
       .frame(minHeight: height)

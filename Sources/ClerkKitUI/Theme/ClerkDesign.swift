@@ -10,7 +10,7 @@ import SwiftUI
 
 extension ClerkTheme {
   /// Design tokens that control layout and shape across ClerkKitUI views.
-  public struct Design {
+  public struct Design: Sendable {
     /// The default corner radius applied to ClerkKitUI surfaces.
     public var borderRadius: CGFloat
 
@@ -28,7 +28,7 @@ extension ClerkTheme {
     /// Whether link-style text buttons are underlined.
     public var linkUnderline: Bool
 
-    /// The weight applied to button labels. When `nil`, labels keep the weight of their font.
+    /// The weight applied to primary button labels. When `nil`, labels keep the weight of their font.
     public var buttonFontWeight: Font.Weight?
 
     /// Creates design tokens used by ClerkKitUI views.
@@ -52,7 +52,7 @@ extension ClerkTheme {
 
 extension ClerkTheme.Design {
   /// The default set of design tokens used by ClerkKitUI.
-  public nonisolated static var `default`: Self {
+  public static var `default`: Self {
     .init(
       borderRadius: 6.0
     )

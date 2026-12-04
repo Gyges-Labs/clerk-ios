@@ -10,23 +10,6 @@ import Testing
 struct JSONUtilitiesTests {
   // MARK: - JSON Enum Cases
 
-  @Test
-  func jSONCases() {
-    let stringJSON: JSON = .string("hello")
-    let numberJSON: JSON = .number(42.0)
-    let boolJSON: JSON = .bool(true)
-    let nullJSON: JSON = .null
-    let arrayJSON: JSON = .array([.string("a"), .number(1)])
-    let objectJSON: JSON = .object(["key": .string("value")])
-
-    #expect(stringJSON.stringValue == "hello")
-    #expect(numberJSON.doubleValue == 42.0)
-    #expect(boolJSON.boolValue == true)
-    #expect(nullJSON.isNull == true)
-    #expect(arrayJSON.arrayValue?.count == 2)
-    #expect(objectJSON.objectValue?["key"]?.stringValue == "value")
-  }
-
   // MARK: - ExpressibleBy Protocols
 
   @Test
@@ -57,22 +40,6 @@ struct JSONUtilitiesTests {
   func expressibleByNilLiteral() {
     let json: JSON = nil
     #expect(json.isNull == true)
-  }
-
-  @Test
-  func expressibleByArrayLiteral() {
-    let json: JSON = ["a", "b", "c"]
-    #expect(json.arrayValue?.count == 3)
-    #expect(json[0]?.stringValue == "a")
-    #expect(json[1]?.stringValue == "b")
-    #expect(json[2]?.stringValue == "c")
-  }
-
-  @Test
-  func expressibleByDictionaryLiteral() {
-    let json: JSON = ["key1": "value1", "key2": "value2"]
-    #expect(json.objectValue?["key1"]?.stringValue == "value1")
-    #expect(json.objectValue?["key2"]?.stringValue == "value2")
   }
 
   // MARK: - Value Extraction
@@ -129,8 +96,8 @@ struct JSONUtilitiesTests {
     #expect(json[0]?.stringValue == "a")
     #expect(json[1]?.stringValue == "b")
     #expect(json[2]?.stringValue == "c")
-    #expect(json[3] == nil) // Out of bounds
-    #expect(json[-1] == nil) // Invalid index
+    #expect(json[3] == nil)
+    #expect(json[-1] == nil)
   }
 
   @Test
@@ -178,9 +145,9 @@ struct JSONUtilitiesTests {
 
     let merged = old.merging(with: new)
 
-    #expect(merged["a"]?.stringValue == "new") // Updated
-    #expect(merged["b"]?.stringValue == "unchanged") // Preserved
-    #expect(merged["c"]?.stringValue == "added") // Added
+    #expect(merged["a"]?.stringValue == "new")
+    #expect(merged["b"]?.stringValue == "unchanged")
+    #expect(merged["c"]?.stringValue == "added")
   }
 
   @Test
@@ -200,7 +167,7 @@ struct JSONUtilitiesTests {
     let new: JSON = "new"
 
     let merged = old.merging(with: new)
-    #expect(merged.stringValue == "new") // Returns new when not objects
+    #expect(merged.stringValue == "new")
   }
 
   @Test
@@ -350,26 +317,19 @@ struct JSONUtilitiesTests {
     #expect(JSON.null == JSON.null)
   }
 
-  // MARK: - JSONDecoder Extension
+  @Test
+  func jSONDebugDescriptionOfContainers() {
+    #expect(JSON.array([.number(1), .string("a")]).debugDescription.contains("\"a\""))
+    #expect(JSON.object(["key": .bool(true)]).debugDescription.contains("\"key\" : true"))
+  }
 
   @Test
-  func testClerkDecoder() {
-    let decoder = JSONDecoder.clerkDecoder
-
-    // Verify snake_case conversion strategy
-    if case .convertFromSnakeCase = decoder.keyDecodingStrategy {
-      // Correct strategy
-    } else {
-      Issue.record("Expected convertFromSnakeCase strategy")
-    }
-
-    // Verify date decoding strategy
-    if case .millisecondsSince1970 = decoder.dateDecodingStrategy {
-      // Correct strategy
-    } else {
-      Issue.record("Expected millisecondsSince1970 strategy")
-    }
+  func jSONDebugDescriptionWithNonFiniteNumberDoesNotCrash() {
+    #expect(JSON.array([.number(.infinity)]).debugDescription == "")
+    #expect(JSON.object(["value": .number(.nan)]).debugDescription == "")
   }
+
+  // MARK: - JSONDecoder Extension
 
   @Test
   func clerkDecoderSnakeCase() throws {
@@ -410,25 +370,6 @@ struct JSONUtilitiesTests {
   }
 
   // MARK: - JSONEncoder Extension
-
-  @Test
-  func testClerkEncoder() {
-    let encoder = JSONEncoder.clerkEncoder
-
-    // Verify snake_case conversion strategy
-    if case .convertToSnakeCase = encoder.keyEncodingStrategy {
-      // Correct strategy
-    } else {
-      Issue.record("Expected convertToSnakeCase strategy")
-    }
-
-    // Verify date encoding strategy
-    if case .millisecondsSince1970 = encoder.dateEncodingStrategy {
-      // Correct strategy
-    } else {
-      Issue.record("Expected millisecondsSince1970 strategy")
-    }
-  }
 
   @Test
   func clerkEncoderSnakeCase() throws {

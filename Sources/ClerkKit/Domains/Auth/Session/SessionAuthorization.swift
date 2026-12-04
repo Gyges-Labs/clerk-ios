@@ -4,62 +4,6 @@
 
 import Foundation
 
-/// Parameters for ``Session/checkAuthorization(_:)`` and ``Session/has(_:)``.
-///
-/// Matches clerk-js `CheckAuthorizationParams`. The public TypeScript type treats role, permission,
-/// feature, and plan as mutually exclusive. The runtime combiner still ANDs every dimension that is
-/// present, including feature + plan.
-public struct CheckAuthorizationParams: Sendable, Equatable {
-  public var role: String?
-  public var permission: String?
-  public var feature: String?
-  public var plan: String?
-  public var reverification: ReverificationConfig?
-
-  public init(
-    role: String? = nil,
-    permission: String? = nil,
-    feature: String? = nil,
-    plan: String? = nil,
-    reverification: ReverificationConfig? = nil
-  ) {
-    self.role = role
-    self.permission = permission
-    self.feature = feature
-    self.plan = plan
-    self.reverification = reverification
-  }
-}
-
-/// Reverification requirement for ``Session/checkAuthorization(_:)``.
-///
-/// Matches clerk-js `ReverificationConfig`: presets `strict_mfa`, `strict`, `moderate`, `lax`, or a
-/// custom `{ level, afterMinutes }` object.
-public enum ReverificationConfig: Sendable, Equatable {
-  case strictMfa
-  case strict
-  case moderate
-  case lax
-  case custom(level: SessionVerification.Level, afterMinutes: Int)
-}
-
-extension Session {
-  /// Checks whether this session is authorized for the requested role, permission, feature, plan,
-  /// and/or reverification.
-  ///
-  /// Shares one implementation with ``has(_:)``. Returns `false` when the user is missing or any
-  /// requested dimension fails. Org role and permission come from the active organization
-  /// membership. Feature and plan come from the last active session token `fea` / `pla` claims.
-  public func checkAuthorization(_ params: CheckAuthorizationParams) -> Bool {
-    SessionAuthorization.evaluate(session: self, params: params)
-  }
-
-  /// Alias for ``checkAuthorization(_:)``. Matches the `useAuth().has` / `auth().has` name.
-  public func has(_ params: CheckAuthorizationParams) -> Bool {
-    checkAuthorization(params)
-  }
-}
-
 enum SessionAuthorization {
   private enum CheckResult {
     case pass
@@ -75,14 +19,18 @@ enum SessionAuthorization {
     let membership = session.user?.organizationMemberships?.first {
       $0.organization.id == session.lastActiveOrganizationId
     }
+    let token = authorizationToken(for: session)
     return evaluate(
       userId: session.user?.id,
       orgId: membership?.organization.id,
       orgRole: membership?.role,
       orgPermissions: membership?.permissions,
-      factorVerificationAge: session.factorVerificationAge,
-      features: session.lastActiveToken?.featuresClaim ?? "",
-      plans: session.lastActiveToken?.plansClaim ?? "",
+      factorVerificationAge: agedFactorVerificationAge(
+        for: token,
+        snapshot: session.factorVerificationAge
+      ),
+      features: token?.featuresClaim ?? "",
+      plans: token?.plansClaim ?? "",
       params: params
     )
   }
@@ -341,6 +289,53 @@ enum SessionAuthorization {
 
   private static func isValidFactorAge(_ value: Int) -> Bool {
     value == -1 || value >= 0
+  }
+
+  private static func authorizationToken(for session: Session) -> TokenResource? {
+    guard let token = session.lastActiveToken else {
+      return nil
+    }
+    guard matchesAuthorizationContext(
+      token,
+      sessionId: session.id,
+      organizationId: session.lastActiveOrganizationId
+    ) else {
+      return nil
+    }
+    return token
+  }
+
+  private static func matchesAuthorizationContext(
+    _ token: TokenResource,
+    sessionId: String,
+    organizationId: String?
+  ) -> Bool {
+    guard let jwt = try? DecodedJWT(jwt: token.jwt), let tokenSessionId = jwt.sessionId else {
+      return false
+    }
+    return tokenSessionId == sessionId
+      && TokenFreshness.normalizedOrganizationId(jwt.organizationId)
+      == TokenFreshness.normalizedOrganizationId(organizationId)
+  }
+
+  private static func agedFactorVerificationAge(
+    for token: TokenResource?,
+    snapshot: [Int]?,
+    now: Date = Date()
+  ) -> [Int]? {
+    guard let factorVerificationAge = token?.factorVerificationAgeClaim ?? snapshot else {
+      return snapshot
+    }
+    guard let issuedAt = token?.decodedJWT?.issuedAt else {
+      return factorVerificationAge
+    }
+    let elapsedMinutes = Int(max(0, now.timeIntervalSince(issuedAt)) / 60)
+    guard elapsedMinutes > 0 else {
+      return factorVerificationAge
+    }
+    return factorVerificationAge.map { age in
+      age >= 0 ? age + elapsedMinutes : age
+    }
   }
 }
 

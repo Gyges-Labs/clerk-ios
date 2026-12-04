@@ -41,10 +41,7 @@ struct OrganizationCreateFlowView: View {
       }
     }
     .navigationDestination(isPresented: $inviteMembersIsPresented) {
-      OrganizationInviteMembersView(
-        cancellationTitle: "Skip",
-        cancellationPlacement: .confirmationAction
-      ) { _ in
+      OrganizationInviteMembersView(exitAction: .skip) { _ in
         completeFlow()
       }
       .navigationBarBackButtonHidden(true)
@@ -53,6 +50,7 @@ struct OrganizationCreateFlowView: View {
 
   private func completeFlow() {
     if let onComplete {
+      inviteMembersIsPresented = false
       onComplete()
     } else {
       dismiss()

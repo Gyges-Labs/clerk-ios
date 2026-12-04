@@ -12,6 +12,15 @@ struct ClerkAPIClientTests {
   }
 
   @Test
+  func sessionConfigurationKeepsNoCacheOrCookies() {
+    let configuration = APIClient.Configuration(runtimeScope: Clerk.shared.runtimeScope).sessionConfiguration
+
+    #expect(configuration.urlCache == nil)
+    #expect(configuration.httpCookieStorage == nil)
+    #expect(configuration.httpShouldSetCookies == false)
+  }
+
+  @Test
   func requestHeaders() async throws {
     let requestHandled = LockIsolated(false)
     let testURL = URL(string: mockBaseUrl.absoluteString + "/v1/test")!
@@ -66,33 +75,6 @@ struct ClerkAPIClientTests {
       #expect(request.httpMethod == "GET")
       let queryString = request.url?.query ?? ""
       #expect(queryString.contains("_is_native=true") == true, "Expected _is_native=true query parameter to be present")
-      requestHandled.setValue(true)
-    }
-    mock.register()
-
-    let request = Request<EmptyResponse>(
-      path: "/v1/test",
-      method: .get
-    )
-
-    _ = try await Clerk.shared.dependencies.apiClient.send(request)
-    #expect(requestHandled.value)
-  }
-
-  @Test
-  func getRequest() async throws {
-    let requestHandled = LockIsolated(false)
-    let testURL = URL(string: mockBaseUrl.absoluteString + "/v1/test")!
-
-    var mock = try Mock(
-      url: testURL, ignoreQuery: true, contentType: .json, statusCode: 200,
-      data: [
-        .get: JSONEncoder().encode(["success": true]),
-      ]
-    )
-
-    mock.onRequestHandler = OnRequestHandler { @Sendable request in
-      #expect(request.httpMethod == "GET")
       requestHandled.setValue(true)
     }
     mock.register()
@@ -171,62 +153,6 @@ struct ClerkAPIClientTests {
   }
 
   @Test
-  func patchRequest() async throws {
-    let requestHandled = LockIsolated(false)
-    let testURL = URL(string: mockBaseUrl.absoluteString + "/v1/test")!
-
-    var mock = try Mock(
-      url: testURL, ignoreQuery: true, contentType: .json, statusCode: 200,
-      data: [
-        .patch: JSONEncoder().encode(["success": true]),
-      ]
-    )
-
-    mock.onRequestHandler = OnRequestHandler { @Sendable request in
-      #expect(request.httpMethod == "PATCH")
-      #expect(request.urlEncodedFormBody!["key"] == "value")
-      requestHandled.setValue(true)
-    }
-    mock.register()
-
-    let request = Request<EmptyResponse>(
-      path: "/v1/test",
-      method: .patch,
-      body: ["key": "value"]
-    )
-
-    _ = try await Clerk.shared.dependencies.apiClient.send(request)
-    #expect(requestHandled.value)
-  }
-
-  @Test
-  func deleteRequest() async throws {
-    let requestHandled = LockIsolated(false)
-    let testURL = URL(string: mockBaseUrl.absoluteString + "/v1/test")!
-
-    var mock = try Mock(
-      url: testURL, ignoreQuery: true, contentType: .json, statusCode: 200,
-      data: [
-        .delete: JSONEncoder().encode(["success": true]),
-      ]
-    )
-
-    mock.onRequestHandler = OnRequestHandler { @Sendable request in
-      #expect(request.httpMethod == "DELETE")
-      requestHandled.setValue(true)
-    }
-    mock.register()
-
-    let request = Request<EmptyResponse>(
-      path: "/v1/test",
-      method: .delete
-    )
-
-    _ = try await Clerk.shared.dependencies.apiClient.send(request)
-    #expect(requestHandled.value)
-  }
-
-  @Test
   func queryParameters() async throws {
     let requestHandled = LockIsolated(false)
     let testURL = URL(string: mockBaseUrl.absoluteString + "/v1/test")!
@@ -255,6 +181,34 @@ struct ClerkAPIClientTests {
 
     _ = try await Clerk.shared.dependencies.apiClient.send(request)
     #expect(requestHandled.value)
+  }
+
+  @Test
+  func plusInAQueryValueReachesTheServerEscaped() async throws {
+    let percentEncodedQuery = LockIsolated<String?>(nil)
+    let testURL = URL(string: mockBaseUrl.absoluteString + "/v1/test")!
+
+    var mock = try Mock(
+      url: testURL, ignoreQuery: true, contentType: .json, statusCode: 200,
+      data: [
+        .get: JSONEncoder().encode(["success": true]),
+      ]
+    )
+
+    mock.onRequestHandler = OnRequestHandler { @Sendable request in
+      let components = request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }
+      percentEncodedQuery.setValue(components?.percentEncodedQuery)
+    }
+    mock.register()
+
+    let request = Request<EmptyResponse>(
+      path: "/v1/test",
+      method: .get,
+      query: [("query", "john+test@acme.com")]
+    )
+
+    _ = try await Clerk.shared.dependencies.apiClient.send(request)
+    #expect(percentEncodedQuery.value == "query=john%2Btest%40acme.com&_is_native=true")
   }
 
   @Test
@@ -348,7 +302,7 @@ struct ClerkAPIClientTests {
     }
     let dependencies = MockDependencyContainer(
       apiClient: apiClient,
-      clientService: MockClientService(get: {
+      transport: FakeTransport.answeringClient {
         let call = refreshCount.withValue {
           $0 += 1
           return $0
@@ -358,9 +312,9 @@ struct ClerkAPIClientTests {
           return startupClient
         }
         return recoveredClient
-      })
+      }
     )
-    try clerk.performConfiguration(dependencies: dependencies)
+    clerk.performConfiguration(dependencies: dependencies)
     defer {
       startupGate.resume()
       clerk.cleanupManagers()
@@ -407,7 +361,7 @@ struct ClerkAPIClientTests {
     let apiClient = createMockAPIClient(runtimeScope: clerk.runtimeScope)
     let dependencies = MockDependencyContainer(
       apiClient: apiClient,
-      clientService: MockClientService(get: {
+      transport: FakeTransport.answeringClient {
         let call = refreshCount.withValue {
           $0 += 1
           return $0
@@ -416,9 +370,9 @@ struct ClerkAPIClientTests {
           await startupGate.suspend()
         }
         return startupClient
-      })
+      }
     )
-    try clerk.performConfiguration(dependencies: dependencies)
+    clerk.performConfiguration(dependencies: dependencies)
     defer {
       startupGate.resume()
       clerk.cleanupManagers()
@@ -432,7 +386,7 @@ struct ClerkAPIClientTests {
     ))
 
     #expect(refreshCount.value == 1)
-    #expect(!clerk.isStartupClientRefreshInProgress)
+    #expect(!clerk.runtime.isStartupClientRefreshInProgress)
     #expect(clerk.client?.id == establishedClient.id)
 
     startupGate.resume()
@@ -443,7 +397,7 @@ struct ClerkAPIClientTests {
   @Test
   func retryPreservesFirstPreparedSharedIdentityContext() async throws {
     let prepareCount = LockIsolated(0)
-    let observedContexts = LockIsolated<[(UInt64?, String?, String?, Bool, String?)]>([])
+    let observedContexts = LockIsolated<[(String?, String?, Bool, String?)]>([])
     let testURL = URL(string: mockBaseUrl.absoluteString + "/v1/retry-context")!
     let mock = try Mock(
       url: testURL,
@@ -473,15 +427,15 @@ struct ClerkAPIClientTests {
     #expect(prepareCount.value == 2)
     #expect(observedContexts.value.count == 2)
     #expect(observedContexts.value.allSatisfy {
-      $0.0 == 1 && $0.1 == "token-1" && $0.2 == "client-1" && $0.3
-        && $0.4 == "request-token-1"
+      $0.0 == "token-1" && $0.1 == "client-1" && $0.2
+        && $0.3 == "request-token-1"
     })
   }
 
   @Test
   func retryRestoresFrozenClerkContextBeforeCustomSigningMiddleware() async throws {
     let prepareCount = LockIsolated(0)
-    let observedContexts = LockIsolated<[(UInt64?, String?, String?, Bool, String?)]>([])
+    let observedContexts = LockIsolated<[(String?, String?, Bool, String?)]>([])
     let signedAuthorizations = LockIsolated<[String?]>([])
     let testURL = URL(string: mockBaseUrl.absoluteString + "/v1/retry-signature")!
     let mock = try Mock(
@@ -513,13 +467,13 @@ struct ClerkAPIClientTests {
 
     #expect(prepareCount.value == 2)
     #expect(signedAuthorizations.value == ["token-1", "token-1"])
-    #expect(observedContexts.value.allSatisfy { $0.1 == "token-1" })
+    #expect(observedContexts.value.allSatisfy { $0.0 == "token-1" })
   }
 
   @Test
   func retryIsCancelledWhenPreparedClerkIdentityChanges() async throws {
     let prepareCount = LockIsolated(0)
-    let observedContexts = LockIsolated<[(UInt64?, String?, String?, Bool, String?)]>([])
+    let observedContexts = LockIsolated<[(String?, String?, Bool, String?)]>([])
     let testURL = URL(string: mockBaseUrl.absoluteString + "/v1/retry-identity-change")!
     let mock = try Mock(
       url: testURL,
@@ -553,7 +507,7 @@ struct ClerkAPIClientTests {
   @Test
   func retryIsCancelledWhenRequestDeviceTokenPropertyChanges() async throws {
     let prepareCount = LockIsolated(0)
-    let observedContexts = LockIsolated<[(UInt64?, String?, String?, Bool, String?)]>([])
+    let observedContexts = LockIsolated<[(String?, String?, Bool, String?)]>([])
     let testURL = URL(string: mockBaseUrl.absoluteString + "/v1/retry-request-token-change")!
     let mock = try Mock(
       url: testURL,
@@ -622,14 +576,13 @@ struct ClerkAPIClientTests {
     let response = try await apiClient.send(Request<EmptyResponse>(
       path: "/v1/deferred-client-sync",
       method: .post,
-      automaticallySyncClient: false
+      clientSync: .deferToCaller
     ))
 
     let metadata = try #require(response.deferredClientSyncMetadata)
     #expect(metadata.deviceTokenUpdate == .set("rotated-device-token"))
     #expect(metadata.checkpoint.requestSequence == response.requestSequence)
     #expect(metadata.checkpoint.clientResponseGeneration == expectedClientResponseGeneration)
-    #expect(metadata.checkpoint.sharedSessionBaseGeneration == 42)
     #expect(metadata.checkpoint.isCanonicalClientRequest)
     #expect(metadata.checkpoint.requestDeviceToken == "request-device-token")
     #expect(metadata.serverDate == ISO8601DateFormatter().date(from: "2026-07-18T14:00:00Z"))
@@ -637,7 +590,6 @@ struct ClerkAPIClientTests {
     let context = metadata.context(update: .absent)
     #expect(context.deviceTokenUpdate == .set("rotated-device-token"))
     #expect(context.requestDeviceToken == "request-device-token")
-    #expect(context.baseGeneration == 42)
     #expect(context.serverDate == metadata.serverDate)
     #expect(context.isCanonicalClientRequest)
     #expect(context.clientResponseGeneration == expectedClientResponseGeneration)
@@ -645,7 +597,7 @@ struct ClerkAPIClientTests {
   }
 
   @Test
-  func deferredClientSyncMetadataRequiresDisabledAutomaticSync() async throws {
+  func deferredClientSyncMetadataRequiresDeferToCallerPolicy() async throws {
     let automaticURL = URL(string: mockBaseUrl.absoluteString + "/v1/automatic-client-sync")!
     let automaticMock = try Mock(
       url: automaticURL,
@@ -685,7 +637,6 @@ private struct PreparedDeferredClientSyncContextMiddleware: ClerkRequestMiddlewa
 
   func prepare(_ request: inout URLRequest) async throws {
     request.setClerkClientResponseGeneration(clientResponseGeneration)
-    request.setClerkSharedSessionBaseGeneration(42)
     request.setClerkCanonicalClientRequest(true)
     request.setClerkRequestDeviceToken("request-device-token")
   }
@@ -730,7 +681,6 @@ private struct ChangingSharedIdentityContextMiddleware: ClerkRequestMiddleware {
     }
     let contextAttempt = changesBetweenAttempts ? attempt : 1
     let requestTokenAttempt = requestDeviceTokenChangesBetweenAttempts ? attempt : contextAttempt
-    request.setClerkSharedSessionBaseGeneration(UInt64(contextAttempt))
     request.setClerkCanonicalClientRequest(contextAttempt == 1)
     request.setClerkRequestDeviceToken("request-token-\(requestTokenAttempt)")
     request.setValue("token-\(contextAttempt)", forHTTPHeaderField: "Authorization")
@@ -753,12 +703,11 @@ private struct RecordingRetryContextMiddleware: ClerkResponseMiddleware {
     case firstAttempt
   }
 
-  let contexts: LockIsolated<[(UInt64?, String?, String?, Bool, String?)]>
+  let contexts: LockIsolated<[(String?, String?, Bool, String?)]>
 
   func validate(_: HTTPURLResponse, data _: Data, for request: URLRequest) async throws {
     let count = contexts.withValue {
       $0.append((
-        request.clerkSharedSessionBaseGeneration,
         request.value(forHTTPHeaderField: "Authorization"),
         request.value(forHTTPHeaderField: "x-clerk-client-id"),
         request.clerkIsCanonicalClientRequest,

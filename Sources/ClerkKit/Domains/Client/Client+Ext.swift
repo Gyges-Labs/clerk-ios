@@ -8,11 +8,14 @@
 import Foundation
 
 extension Client {
-  /// Returns the current session for this client.
   var currentSession: Session? {
     guard let sessionId = lastActiveSessionId else {
       return nil
     }
     return sessions.first(where: { $0.id == sessionId })
+  }
+
+  var signedInSessions: [Session] {
+    sessions.filter { $0.status == .active || $0.status == .pending }
   }
 }

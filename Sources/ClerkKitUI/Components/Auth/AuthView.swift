@@ -70,31 +70,24 @@ public struct AuthView: View {
   @Environment(Clerk.self) var clerk
   @Environment(\.clerkTheme) private var theme
   @Environment(\.dismiss) var dismiss
-  /// Navigation state for the auth flow.
-  @State var navigation = AuthNavigation()
+  @Environment(\.clerkHostDismissAction) var hostDismissAction
+  @State var navigation: AuthNavigation
 
-  /// Form field state for auth views.
   @State var authState: AuthState
 
-  /// Configuration values for the auth flow.
   private let config: AuthConfig
 
-  /// Called when this authentication flow completes successfully.
   let onAuthComplete: @MainActor () -> Void
 
-  /// Error to present to the user.
   @State private var error: Error?
 
-  /// Keeps this auth flow registered for the view's lifetime.
   @State var authFlowRegistration: AuthFlowRegistration?
 
   /// Prevents an explicitly finished flow from reacquiring coordinator ownership.
   @State var authFlowRegistrationIsTerminated = false
 
-  /// The conflicting owner already reported for this view.
   @State var reportedConflictingAuthFlowOwnerId: UUID?
 
-  /// Rate limiter for verification codes.
   @State private var codeLimiter = CodeLimiter()
 
   /// The authentication mode that determines which flows are available to the user.
@@ -170,6 +163,7 @@ public struct AuthView: View {
     config: AuthConfig,
     onAuthComplete: @escaping @MainActor () -> Void
   ) {
+    _navigation = State(initialValue: AuthNavigation(preferredEmailStrategy: config.preferredEmailStrategy))
     _authState = State(initialValue: AuthState(mode: mode, config: config))
     self.isDismissible = isDismissible
     self.config = config
@@ -255,6 +249,12 @@ public struct AuthView: View {
     }
     .onChange(of: config) { _, newConfig in
       authState.configure(newConfig)
+      navigation.preferredEmailStrategy = newConfig.preferredEmailStrategy
+    }
+    .onChange(of: navigation.path.isEmpty) { _, isAtStart in
+      if isAtStart {
+        authState.clearSensitiveFields()
+      }
     }
     .onOpenURL { url in
       Task {
@@ -288,6 +288,8 @@ extension AuthView {
   /// and routed to the appropriate field.
   ///
   /// - Parameter identifier: The email address, username, or phone number to pre-fill.
+  ///   Give a phone number its country code with a leading `+`. A number without one may not
+  ///   be detected as a phone number, and otherwise uses the country the phone field has selected.
   /// - Returns: A view with the initial identifier configured.
   public func initialIdentifier(_ identifier: String) -> AuthView {
     var config = config
@@ -355,6 +357,22 @@ extension AuthView {
     return configured(with: config)
   }
 
+  /// Sets the email strategy that sign-in starts on when an email address can use both the
+  /// email code and the email link. By default, it starts on the email link.
+  ///
+  /// Only `.emailCode` and `.emailLink` have an effect, and only when sign-in would start on
+  /// an email strategy and the preferred one is available for the email address being signed
+  /// in with. A passkey, password, phone code, or SSO first factor is never replaced.
+  ///
+  /// - Parameter strategy: The email strategy to start on. `nil`, the default, keeps the
+  ///   default behavior.
+  /// - Returns: A view with the preferred email strategy configured.
+  public func preferredEmailStrategy(_ strategy: FactorStrategy?) -> AuthView {
+    var config = config
+    config.preferredEmailStrategy = strategy
+    return configured(with: config)
+  }
+
   private func configured(with config: AuthConfig) -> AuthView {
     AuthView(
       mode: authState.mode,
@@ -367,7 +385,7 @@ extension AuthView {
 
 #Preview("In sheet") {
   Color.clear
-    .sheet(isPresented: .constant(true)) {
+    .clerkSheet(isPresented: .constant(true)) {
       AuthView()
         .clerkPreview()
     }

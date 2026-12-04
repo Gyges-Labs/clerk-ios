@@ -1,4 +1,5 @@
 @testable import ClerkKit
+import ConcurrencyExtras
 import Foundation
 import Testing
 
@@ -149,20 +150,10 @@ struct ClerkClientSyncResponseMiddlewareTests {
   func validateAtomicallyClearsIdentityForNativeClientDeletionContract() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
-    let keychain = InMemoryKeychain()
-    let identityStore = SharedSessionLocalIdentityStore(keychain: keychain)
-    try identityStore.save(SharedSessionLocalIdentity(
-      state: .present,
-      deviceToken: "current-token",
-      client: Client.mock,
-      serverDate: .distantPast
-    ))
     clerk.dependencies = MockDependencyContainer(
-      apiClient: createMockAPIClient(runtimeScope: clerk.runtimeScope),
-      keychain: keychain,
-      atomicIdentityStore: identityStore
+      apiClient: createMockAPIClient(runtimeScope: clerk.runtimeScope)
     )
-    try clerk.hydrateIdentityIfNeeded(#require(try identityStore.load()))
+    try clerk.seedIdentity(deviceToken: "current-token", client: Client.mock, serverDate: .distantPast)
     let deletedClient = client(id: "deleted-client", updatedAt: .distantFuture)
     let data = try JSONEncoder.clerkEncoder.encode(
       ClientOnlyEnvelope(response: deletedClient, client: nil)
@@ -181,31 +172,71 @@ struct ClerkClientSyncResponseMiddlewareTests {
     try await ClerkClientSyncResponseMiddleware(runtimeScope: clerk.runtimeScope)
       .validate(response, data: data, for: request)
 
-    let stored = try #require(try identityStore.load())
-    #expect(stored.state == .cleared)
-    #expect(stored.deviceToken == nil)
-    #expect(stored.client == nil)
+    #expect(try clerk.dependencies.identityStore.load() == nil)
+    #expect(clerk.identityController.currentDeviceToken == nil)
     #expect(clerk.client == nil)
   }
 
   @Test
-  func disabledAutomaticSyncDefersClientButStillAppliesExplicitClear() async throws {
+  func validateLeavesRetiredRuntimeIdentityAloneWhenReconfigurationStartsAfterScopeCheck() async throws {
+    configureClerkForTesting()
     let clerk = Clerk()
-    let keychain = InMemoryKeychain()
-    try keychain.set("current-token", forKey: ClerkKeychainKey.clerkDeviceToken.rawValue)
     clerk.dependencies = MockDependencyContainer(
-      apiClient: createMockAPIClient(runtimeScope: clerk.runtimeScope),
-      keychain: keychain
+      apiClient: createMockAPIClient(runtimeScope: clerk.runtimeScope)
     )
     let existingClient = client(id: "existing-client", updatedAt: .distantPast)
-    clerk.client = existingClient
+    try clerk.seedIdentity(deviceToken: "current-token", client: existingClient)
+    let runtimeState = clerk.runtime.state
+    defer { runtimeState.reinstate() }
+    let retirement = LockIsolated<Task<(deviceToken: String?, clientId: String?), Never>?>(nil)
+    let scope = ClerkRuntimeScope(state: runtimeState) { @MainActor in
+      let task = Task {
+        runtimeState.retire()
+        return (deviceToken: clerk.identityController.currentDeviceToken, clientId: clerk.client?.id)
+      }
+      retirement.setValue(task)
+      return clerk
+    }
     let incomingClient = client(id: "incoming-client", updatedAt: .distantFuture)
     let data = try JSONEncoder.clerkEncoder.encode(
       ClientOnlyEnvelope(response: incomingClient, client: nil)
     )
     let url = try #require(URL(string: "https://example.com/v1/client"))
     var request = URLRequest(url: url)
-    request.disableAutomaticClerkClientSync()
+    request.setClerkCanonicalClientRequest(true)
+    request.setClerkRequestDeviceToken("current-token")
+    request.setClerkClientResponseGeneration(clerk.clientResponseGeneration)
+    let response = try #require(HTTPURLResponse(
+      url: url,
+      statusCode: 200,
+      httpVersion: nil,
+      headerFields: ["Authorization": "rotated-token"]
+    ))
+
+    try await ClerkClientSyncResponseMiddleware(runtimeScope: scope)
+      .validate(response, data: data, for: request)
+
+    let retired = try await #require(retirement.value).value
+    #expect(clerk.identityController.currentDeviceToken == retired.deviceToken)
+    #expect(clerk.client?.id == retired.clientId)
+    #expect(try clerk.dependencies.identityStore.load()?.deviceToken == retired.deviceToken)
+  }
+
+  @Test
+  func deferToCallerPolicyDefersClientButStillAppliesExplicitClear() async throws {
+    let clerk = Clerk()
+    clerk.dependencies = MockDependencyContainer(
+      apiClient: createMockAPIClient(runtimeScope: clerk.runtimeScope)
+    )
+    let existingClient = client(id: "existing-client", updatedAt: .distantPast)
+    try clerk.seedIdentity(deviceToken: "current-token", client: existingClient)
+    let incomingClient = client(id: "incoming-client", updatedAt: .distantFuture)
+    let data = try JSONEncoder.clerkEncoder.encode(
+      ClientOnlyEnvelope(response: incomingClient, client: nil)
+    )
+    let url = try #require(URL(string: "https://example.com/v1/client"))
+    var request = URLRequest(url: url)
+    request.setClerkClientSyncPolicy(.deferToCaller)
     request.setClerkCanonicalClientRequest(true)
     request.setClerkRequestDeviceToken("current-token")
     request.setClerkClientResponseGeneration(clerk.clientResponseGeneration)
@@ -220,10 +251,7 @@ struct ClerkClientSyncResponseMiddlewareTests {
     try await middleware.validate(positiveResponse, data: data, for: request)
 
     #expect(clerk.client?.id == existingClient.id)
-    #expect(
-      try keychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue)
-        == "current-token"
-    )
+    #expect(clerk.identityController.currentDeviceToken == "current-token")
 
     let clearResponse = try #require(HTTPURLResponse(
       url: url,
@@ -234,10 +262,8 @@ struct ClerkClientSyncResponseMiddlewareTests {
     try await middleware.validate(clearResponse, data: data, for: request)
 
     #expect(clerk.client == nil)
-    #expect(
-      try keychain.string(forKey: ClerkKeychainKey.clerkDeviceToken.rawValue)
-        == nil
-    )
+    #expect(clerk.identityController.currentDeviceToken == nil)
+    #expect(try clerk.dependencies.identityStore.load() == nil)
   }
 
   @Test
@@ -273,7 +299,7 @@ struct ClerkClientSyncResponseMiddlewareTests {
     let clerk = Clerk.mockSignedOut
     let registration = try #require(clerk.registerAuthFlow())
     let observer = AuthFlowGateRecordingObserver()
-    clerk.internalStateChanges.addObserver(observer)
+    clerk.runtime.internalStateChanges.addObserver(observer)
     let middleware = ClerkClientSyncResponseMiddleware(runtimeScope: .current(clerkProvider: { clerk }))
     let data = try JSONEncoder.clerkEncoder.encode(ClientEnvelope(
       response: SignInResponsePayload(
@@ -362,7 +388,7 @@ struct ClerkClientSyncResponseMiddlewareTests {
     var request = URLRequest(url: url)
     request.setClerkClientResponseGeneration(clerk.clientResponseGeneration)
 
-    clerk.identityController.clearCachedClientStateAfterDeviceTokenChange()
+    clerk.identityController.fenceClientResponses()
 
     try await middleware.validate(response, data: data, for: request)
 
@@ -421,24 +447,17 @@ struct ClerkClientSyncResponseMiddlewareTests {
   }
 
   @Test
-  func validateAtomicallyPersistsCompleteResponseAfterSharedTransportIsDisabled() async throws {
+  func validatePersistsTokenAndClientTogether() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
-    let keychain = InMemoryKeychain()
-    let identityStore = SharedSessionLocalIdentityStore(keychain: keychain)
-    let previous = SharedSessionLocalIdentity(
-      state: .present,
+    clerk.dependencies = MockDependencyContainer(
+      apiClient: createMockAPIClient(runtimeScope: clerk.runtimeScope)
+    )
+    try clerk.seedIdentity(
       deviceToken: "old-token",
       client: client(id: "old-client", updatedAt: .distantPast),
       serverDate: Date(timeIntervalSince1970: 100)
     )
-    try identityStore.save(previous)
-    clerk.dependencies = MockDependencyContainer(
-      apiClient: createMockAPIClient(runtimeScope: clerk.runtimeScope),
-      keychain: keychain,
-      atomicIdentityStore: identityStore
-    )
-    clerk.hydrateIdentityIfNeeded(previous)
     let expectedClient = client(id: "new-client", updatedAt: .distantFuture)
     let data = try JSONEncoder.clerkEncoder.encode(
       ClientOnlyEnvelope(response: expectedClient, client: nil)
@@ -457,73 +476,22 @@ struct ClerkClientSyncResponseMiddlewareTests {
 
     try await ClerkClientSyncResponseMiddleware(runtimeScope: clerk.runtimeScope)
       .validate(response, data: data, for: request)
+    await clerk.waitForCacheWrites()
 
-    let stored = try #require(try identityStore.load())
+    let stored = try #require(try clerk.dependencies.identityStore.load())
     #expect(stored.deviceToken == "new-token")
     #expect(stored.client?.id == expectedClient.id)
     #expect(clerk.client?.id == expectedClient.id)
   }
 
   @Test
-  func validatePersistsAdoptedIdentityOffMainActor() async throws {
+  func validatePreservesIdentityForCanonicalNullResponse() async throws {
     configureClerkForTesting()
     let clerk = Clerk()
-    let previous = SharedSessionLocalIdentity(
-      state: .present,
-      deviceToken: "old-token",
-      client: client(id: "old-client", updatedAt: .distantPast),
-      serverDate: Date(timeIntervalSince1970: 100)
-    )
-    let identityStore = ThreadRecordingIdentityStore(identity: previous)
     clerk.dependencies = MockDependencyContainer(
-      apiClient: createMockAPIClient(runtimeScope: clerk.runtimeScope),
-      atomicIdentityStore: identityStore
+      apiClient: createMockAPIClient(runtimeScope: clerk.runtimeScope)
     )
-    clerk.hydrateIdentityIfNeeded(previous)
-    let expectedClient = client(id: "new-client", updatedAt: .distantFuture)
-    let data = try JSONEncoder.clerkEncoder.encode(
-      ClientOnlyEnvelope(response: expectedClient, client: nil)
-    )
-    let url = try #require(URL(string: "https://example.com/v1/client"))
-    let response = try #require(HTTPURLResponse(
-      url: url,
-      statusCode: 200,
-      httpVersion: nil,
-      headerFields: ["Authorization": "new-token"]
-    ))
-    var request = URLRequest(url: url)
-    request.setValue("old-token", forHTTPHeaderField: "Authorization")
-    request.setClerkCanonicalClientRequest(true)
-    request.setClerkClientResponseGeneration(clerk.clientResponseGeneration)
-    request.setClerkRequestSequence(1)
-
-    try await ClerkClientSyncResponseMiddleware(runtimeScope: clerk.runtimeScope)
-      .validate(response, data: data, for: request)
-
-    #expect(identityStore.updateCount == 1)
-    #expect(identityStore.mainThreadUpdateCount == 0)
-    #expect(clerk.client?.id == expectedClient.id)
-  }
-
-  @Test
-  func validateAtomicallyPreservesIdentityForCanonicalNullResponse() async throws {
-    configureClerkForTesting()
-    let clerk = Clerk()
-    let keychain = InMemoryKeychain()
-    let identityStore = SharedSessionLocalIdentityStore(keychain: keychain)
-    let previous = SharedSessionLocalIdentity(
-      state: .present,
-      deviceToken: "token",
-      client: Client.mock,
-      serverDate: Date(timeIntervalSince1970: 100)
-    )
-    try identityStore.save(previous)
-    clerk.dependencies = MockDependencyContainer(
-      apiClient: createMockAPIClient(runtimeScope: clerk.runtimeScope),
-      keychain: keychain,
-      atomicIdentityStore: identityStore
-    )
-    clerk.hydrateIdentityIfNeeded(previous)
+    try clerk.seedIdentity(deviceToken: "token", client: Client.mock, serverDate: Date(timeIntervalSince1970: 100))
     let url = try #require(URL(string: "https://example.com/v1/client"))
     let response = try #require(HTTPURLResponse(
       url: url,
@@ -538,12 +506,93 @@ struct ClerkClientSyncResponseMiddlewareTests {
 
     try await ClerkClientSyncResponseMiddleware(runtimeScope: clerk.runtimeScope)
       .validate(response, data: Data(#"{"response":null,"client":null}"#.utf8), for: request)
+    await clerk.waitForCacheWrites()
 
-    let stored = try #require(try identityStore.load())
+    let stored = try #require(try clerk.dependencies.identityStore.load())
     #expect(stored.state == .present)
     #expect(stored.deviceToken == "token")
     #expect(stored.client?.id == Client.mock.id)
     #expect(clerk.client?.id == Client.mock.id)
+  }
+
+  @Test
+  func deferredContextPrefersExplicitTokenClearOverReturnedClient() throws {
+    let metadata = try deferredMetadata(authorizationHeader: "")
+
+    #expect(metadata.context(client: .mock).update == .explicitClear)
+  }
+
+  @Test
+  func deferredContextAppliesReturnedClient() throws {
+    let metadata = try deferredMetadata(authorizationHeader: "new-token")
+    let returnedClient = Client.mock
+    let context = metadata.context(client: returnedClient)
+
+    #expect(context.update == .client(returnedClient))
+    #expect(context.deviceTokenUpdate == .set("new-token"))
+  }
+
+  @Test
+  func deferredContextWithoutClientIsAbsent() throws {
+    let metadata = try deferredMetadata(authorizationHeader: nil)
+
+    #expect(metadata.context(client: nil).update == .absent)
+  }
+
+  @Test(arguments: [ClientSyncPolicy.apply, .requestAndApply])
+  func getResponseAppliesAnAttachedClient(policy: ClientSyncPolicy) async throws {
+    let clerk = try clerkWithIdentity(deviceToken: "current-token", clientId: "existing-client")
+    let data = try JSONEncoder.clerkEncoder.encode(
+      ClientEnvelope(response: SignIn.mock, client: client(id: "incoming-client", updatedAt: .distantFuture))
+    )
+
+    try await validateGetResponse(under: policy, clerk: clerk, data: data)
+
+    #expect(clerk.client?.id == "incoming-client")
+  }
+
+  @Test
+  func getResponseWithANullClientKeepsTheCurrentClient() async throws {
+    let clerk = try clerkWithIdentity(deviceToken: "current-token", clientId: "existing-client")
+
+    try await validateGetResponse(under: .apply, clerk: clerk, data: Data(#"{"response":[],"client":null}"#.utf8))
+
+    #expect(clerk.client?.id == "existing-client")
+    #expect(clerk.identityController.currentDeviceToken == "current-token")
+  }
+
+  private func clerkWithIdentity(deviceToken: String, clientId: String) throws -> Clerk {
+    configureClerkForTesting()
+    let clerk = Clerk()
+    clerk.dependencies = MockDependencyContainer(
+      apiClient: createMockAPIClient(runtimeScope: clerk.runtimeScope)
+    )
+    try clerk.seedIdentity(deviceToken: deviceToken, client: client(id: clientId, updatedAt: .distantPast))
+    return clerk
+  }
+
+  private func validateGetResponse(under policy: ClientSyncPolicy, clerk: Clerk, data: Data) async throws {
+    let url = try #require(URL(string: "https://example.com/v1/me/organization_memberships"))
+    let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+    var request = URLRequest(url: url)
+    request.httpMethod = "GET"
+    request.setClerkClientSyncPolicy(policy)
+    try request.setClerkRequestDeviceToken(#require(clerk.identityController.currentDeviceToken))
+    request.setClerkClientResponseGeneration(clerk.clientResponseGeneration)
+
+    try await ClerkClientSyncResponseMiddleware(runtimeScope: clerk.runtimeScope)
+      .validate(response, data: data, for: request)
+  }
+
+  private func deferredMetadata(authorizationHeader: String?) throws -> ClientSyncResponseMetadata {
+    let url = try #require(URL(string: "https://example.com/v1/client/sessions/sess_1/touch"))
+    let response = try #require(HTTPURLResponse(
+      url: url,
+      statusCode: 200,
+      httpVersion: nil,
+      headerFields: authorizationHeader.map { ["Authorization": $0] }
+    ))
+    return ClientSyncResponseMetadata(response: response, request: URLRequest(url: url))
   }
 
   private func client(id: String, updatedAt: Date) -> Client {
@@ -561,44 +610,6 @@ private final class AuthFlowGateRecordingObserver: ClerkInternalStateChangeObser
   func handle(_ change: ClerkInternalStateChange, from clerk: Clerk) throws {
     guard case .clientDidChange = change else { return }
     valuesAtClientChange.append(clerk.isAuthFlowComplete)
-  }
-}
-
-private final class ThreadRecordingIdentityStore: @unchecked Sendable, SharedSessionLocalIdentityStoring {
-  private let lock = NSLock()
-  private var record: SharedSessionLocalIdentityRecord?
-  private var updates = 0
-  private var mainThreadUpdates = 0
-
-  init(identity: SharedSessionLocalIdentity) {
-    record = SharedSessionLocalIdentityRecord(
-      acceptedIdentity: identity,
-      pendingPublication: nil
-    )
-  }
-
-  var updateCount: Int {
-    lock.withLock { updates }
-  }
-
-  var mainThreadUpdateCount: Int {
-    lock.withLock { mainThreadUpdates }
-  }
-
-  func loadRecord() throws -> SharedSessionLocalIdentityRecord? {
-    lock.withLock { record }
-  }
-
-  func updateRecord(
-    _ update: (SharedSessionLocalIdentityRecord?) throws -> SharedSessionLocalIdentityRecord?
-  ) throws {
-    try lock.withLock {
-      updates += 1
-      if Thread.isMainThread {
-        mainThreadUpdates += 1
-      }
-      record = try update(record)
-    }
   }
 }
 

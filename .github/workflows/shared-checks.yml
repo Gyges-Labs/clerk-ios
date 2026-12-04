@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       run_integration_tests:
-        description: Run integration tests as part of shared checks
+        description: Run the integration tests and the macOS smoke build as part of shared checks
         required: false
         type: boolean
         default: false
@@ -19,25 +19,40 @@ on:
         type: string
         default: ""
       report_check_runs:
-        description: Report per-job check runs for manual PR CI
+        description: Report a check run for each job on check_run_sha
         required: false
         type: boolean
         default: false
       check_run_sha:
-        description: Commit SHA to receive manual CI check runs
+        description: Commit SHA to receive the per-job check runs
         required: false
         type: string
         default: ""
       check_run_target_url:
-        description: Target URL for manual CI check runs
+        description: Target URL for the per-job check runs
         required: false
         type: string
         default: ""
-      check_run_name_prefix:
-        description: Prefix for manual CI check run names
+      build_platforms:
+        description: JSON array of the platforms to build ClerkKit and ClerkKitUI for
         required: false
         type: string
-        default: Manual CI
+        default: '["iOS", "macOS", "macCatalyst", "watchOS", "tvOS", "visionOS"]'
+      e2e_runner_tests_base:
+        description: Base branch of the PR; the E2E runner tests skip when no file they read changed since it
+        required: false
+        type: string
+        default: ""
+      build_only:
+        description: Build what the test jobs build and save it for later runs, without running any check
+        required: false
+        type: boolean
+        default: false
+      macos_runner:
+        description: Runner label of the macOS jobs
+        required: false
+        type: string
+        default: macos-26
     secrets:
       CLERK_TEST_KEYS_JSON:
         required: false
@@ -47,7 +62,7 @@ permissions:
 
 jobs:
   prepare-manual-ci-check-runs:
-    name: Prepare manual CI check runs
+    name: Prepare per-job check runs
     if: inputs.report_check_runs && inputs.check_run_sha != ''
     runs-on: ubuntu-latest
     permissions:
@@ -59,10 +74,9 @@ jobs:
         id: create
         env:
           GH_TOKEN: ${{ github.token }}
-          CHECK_RUN_NAME_PREFIX: ${{ inputs.check_run_name_prefix }}
           CHECK_RUN_SHA: ${{ inputs.check_run_sha }}
           CHECK_RUN_TARGET_URL: ${{ inputs.check_run_target_url }}
-          RUN_INTEGRATION_TESTS: ${{ inputs.run_integration_tests }}
+          BUILD_PLATFORMS: ${{ inputs.build_platforms }}
         run: |
           set -euo pipefail
 
@@ -72,25 +86,14 @@ jobs:
           fi
 
           check_run_names=(
-            "$CHECK_RUN_NAME_PREFIX / Check formatting and linting"
-            "$CHECK_RUN_NAME_PREFIX / Run ClerkKit tests on macOS"
-            "$CHECK_RUN_NAME_PREFIX / Run ClerkKitUI tests on iOS"
-            "$CHECK_RUN_NAME_PREFIX / Build iOS"
-            "$CHECK_RUN_NAME_PREFIX / Build macOS"
-            "$CHECK_RUN_NAME_PREFIX / Build macCatalyst"
-            "$CHECK_RUN_NAME_PREFIX / Build watchOS"
-            "$CHECK_RUN_NAME_PREFIX / Build tvOS"
-            "$CHECK_RUN_NAME_PREFIX / Build visionOS"
+            "Lint"
+            "ClerkKit tests (macOS)"
+            "ClerkKitUI tests (iOS)"
+            "E2E runner tests"
           )
-
-          if [ "$RUN_INTEGRATION_TESTS" = "true" ]; then
-            check_run_names+=(
-              "$CHECK_RUN_NAME_PREFIX / Run required E2EHost Maestro tests on iOS (auth-email)"
-              "$CHECK_RUN_NAME_PREFIX / Run required E2EHost Maestro tests on iOS (auth-phone)"
-              "$CHECK_RUN_NAME_PREFIX / Run required E2EHost Maestro tests on iOS (user-profile)"
-              "$CHECK_RUN_NAME_PREFIX / Run required E2EHost Maestro tests on iOS (session-task-setup-mfa)"
-            )
-          fi
+          while IFS= read -r platform; do
+            check_run_names+=("Build $platform")
+          done < <(jq -r '.[]' <<< "$BUILD_PLATFORMS")
 
           check_runs_json="$(jq -cn '{}')"
           started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -111,12 +114,13 @@ jobs:
           echo "check_runs_json=$check_runs_json" >> "$GITHUB_OUTPUT"
 
   format-and-lint:
-    name: Check formatting and linting
-    runs-on: macos-26
+    name: Lint
+    if: ${{ !inputs.build_only }}
+    runs-on: ${{ inputs.macos_runner }}
     timeout-minutes: 20
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
         with:
           repository: ${{ inputs.checkout_repository || github.repository }}
           ref: ${{ inputs.checkout_ref || github.sha }}
@@ -146,13 +150,12 @@ jobs:
           make check
 
   test:
-    name: Run ClerkKit tests on macOS
-    needs: format-and-lint
-    runs-on: macos-26
+    name: ClerkKit tests (macOS)
+    runs-on: ${{ inputs.macos_runner }}
     timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
         with:
           repository: ${{ inputs.checkout_repository || github.repository }}
           ref: ${{ inputs.checkout_ref || github.sha }}
@@ -163,18 +166,42 @@ jobs:
           sw_vers
           xcodebuild -version
 
-      - name: Cache Swift dependencies
-        uses: actions/cache@v4
+      - name: Name the SwiftPM build cache
+        id: build-cache
+        run: echo "prefix=clerkkit-swiftpm-build-${{ runner.arch }}-$(xcodebuild -version | tr -s ' \n' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the SwiftPM build of the last main push
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        uses: actions/cache/restore@v6.1.0
         with:
           path: .build
-          key: swiftpm-macOS-${{ hashFiles('Package.resolved') }}
-          restore-keys: swiftpm-macOS-
+          key: ${{ steps.build-cache.outputs.prefix }}${{ github.sha }}
+          restore-keys: ${{ steps.build-cache.outputs.prefix }}
+
+      - name: Give each file a modification time from its content
+        run: |
+          set -euo pipefail
+          git ls-files -s -z | perl -0ne '
+            my ($mode, $oid, $path) = /\A(\d+) ([0-9a-f]+) \d\t(.*)\0\z/s or die "unexpected ls-files entry: $_";
+            next if $mode eq "120000" || $mode eq "160000";
+            my $time = 946684800 + hex(substr($oid, 0, 7));
+            utime($time, $time, $path) or die "$path: $!";
+          '
 
       - name: Run unit tests
+        if: ${{ !inputs.build_only }}
         run: make test
 
-      - name: Run macOS smoke build
-        run: make smoke-macos
+      - name: Build the unit tests
+        if: inputs.build_only
+        run: swift build --build-tests
+
+      - name: Save the SwiftPM build for later runs
+        if: github.event_name == 'push'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .build
+          key: ${{ steps.build-cache.outputs.prefix }}${{ github.sha }}
 
       - name: Setup integration test keys
         if: inputs.run_integration_tests
@@ -204,14 +231,17 @@ jobs:
           rm -f .keys.json
           echo "✅ Cleaned up .keys.json"
 
+      - name: Run macOS smoke build
+        if: ${{ !cancelled() && inputs.run_integration_tests }}
+        run: make smoke-macos
+
   test-ui:
-    name: Run ClerkKitUI tests on iOS
-    needs: format-and-lint
-    runs-on: macos-26
+    name: ClerkKitUI tests (iOS)
+    runs-on: ${{ inputs.macos_runner }}
     timeout-minutes: 45
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
         with:
           repository: ${{ inputs.checkout_repository || github.repository }}
           ref: ${{ inputs.checkout_ref || github.sha }}
@@ -222,215 +252,93 @@ jobs:
           sw_vers
           xcodebuild -version
 
-      - name: Cache Swift dependencies
-        uses: actions/cache@v4
+      - name: Name the Xcode build cache
+        id: build-cache
+        run: echo "prefix=clerkkitui-derived-data-${{ runner.arch }}-$(xcodebuild -version | tr -s ' \n' '-')" >> "$GITHUB_OUTPUT"
+
+      # Only a push to main saves the build, and only PR and merge queue CI restore one, so both build on main. A push,
+      # the nightly and the release build from scratch and resolve the newest dependency releases.
+      - name: Restore the Xcode build of the last main push
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        uses: actions/cache/restore@v6.1.0
         with:
-          path: .build
-          key: swiftpm-ios-${{ hashFiles('Package.resolved') }}
-          restore-keys: swiftpm-ios-
+          path: ~/Library/Developer/Xcode/DerivedData
+          key: ${{ steps.build-cache.outputs.prefix }}${{ github.sha }}
+          restore-keys: ${{ steps.build-cache.outputs.prefix }}
+
+      # A restored cache gives every file a new inode, which XCBuild otherwise treats as a change.
+      - name: Let Xcode ignore the inodes of a restored build
+        run: defaults write com.apple.dt.XCBuild IgnoreFileSystemDeviceInodeChanges -bool YES
+
+      # Xcode rebuilds a Swift file when its modification time differs from the one it recorded, and a
+      # checkout stamps every file with the current time. A time derived from the content keeps unchanged
+      # files up to date and still rebuilds changed ones.
+      - name: Give each file a modification time from its content
+        run: |
+          set -euo pipefail
+          git ls-files -s -z | perl -0ne '
+            my ($mode, $oid, $path) = /\A(\d+) ([0-9a-f]+) \d\t(.*)\0\z/s or die "unexpected ls-files entry: $_";
+            next if $mode eq "120000" || $mode eq "160000";
+            my $time = 946684800 + hex(substr($oid, 0, 7));
+            utime($time, $time, $path) or die "$path: $!";
+          '
+
+      - name: Pick the simulator
+        id: simulator
+        run: |
+          set -euo pipefail
+          udid="$(xcrun simctl list devices available | sed -nE 's/^    (iPhone[^()]*) \(([0-9A-F-]{36})\) \(.*$/\2/p' | head -n1)"
+          test -n "$udid"
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
+      - name: Install simslim
+        if: ${{ !inputs.build_only }}
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/simslim.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --output "$archive" \
+            https://github.com/MobAI-App/simslim/releases/download/v0.12.2/simslim-v0.12.2-macos-arm64.tar.gz
+          echo "b47302da6fb83b8b4c21f4fdd61507469770c07b0ff07fd1f48207bda4270887  $archive" | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/bin" simslim
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      # A fresh simulator's background services keep the runner's cores busy for minutes after boot and
+      # starve the tests. simslim turns them off before the first boot. WatchConnectivityTransportTests
+      # use WCSession, so wcd stays on.
+      - name: Boot the simulator without its background services
+        if: ${{ !inputs.build_only }}
+        env:
+          SIMSLIM_BOOT_TIMEOUT: 15m
+          SIMSLIM_SPAWN_TIMEOUT: 5m
+        run: simslim on "${{ steps.simulator.outputs.udid }}" --keep com.apple.wcd
 
       - name: Run ClerkKitUI tests
-        run: make test-ui
+        if: ${{ !inputs.build_only }}
+        run: make test-ui IOS_SIMULATOR_DESTINATION='platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}'
 
-  test-e2e:
-    name: Run required E2EHost Maestro tests on iOS (${{ matrix.shard }})
-    needs: format-and-lint
-    if: inputs.run_integration_tests
-    runs-on: blacksmith-6vcpu-macos-26
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - shard: auth-email
-            key_name: auth-email-code-password
-          - shard: auth-phone
-            key_name: auth-phone-code
-          - shard: user-profile
-            key_name: auth-email-code-password
-          - shard: session-task-setup-mfa
-            key_name: session-task-setup-mfa
-    # The approved fictional phone range has only 100 values, so phone sign-up
-    # must not race another workflow run that may select the same number.
-    concurrency:
-      group: ${{ matrix.shard == 'auth-phone' && 'e2ehost-maestro-auth-phone' || format('e2ehost-maestro-{0}-{1}', github.run_id, matrix.shard) }}
-      cancel-in-progress: false
-      queue: max
-    env:
-      MAESTRO_RUNNER_VERSION: "1.1.21"
-      MAESTRO_RUNNER_DARWIN_AMD64_SHA256: c69cc36f85fb639ff799bc00775c45ae98b6e4c50455ef08f6d594000253bc83
-      MAESTRO_RUNNER_DARWIN_ARM64_SHA256: 192038da519ddaf817c43c94735662942ffc69a58fa467c1d9ff7f948323a4a8
-      E2E_MAESTRO_REPORT_PATH: build/reports/maestro-${{ matrix.shard }}
-      IOS_SIMULATOR_DESTINATION: platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - name: Build the ClerkKitUI tests
+        if: inputs.build_only
+        run: make test-ui IOS_SIMULATOR_DESTINATION='platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}' TEST_UI_ACTION=build-for-testing
+
+      - name: Save the Xcode build for later runs
+        if: github.event_name == 'push'
+        uses: actions/cache/save@v6.1.0
         with:
-          repository: ${{ inputs.checkout_repository || github.repository }}
-          ref: ${{ inputs.checkout_ref || github.sha }}
-          persist-credentials: false
-
-      - name: Verify macOS and Xcode version
-        run: |
-          sw_vers
-          xcodebuild -version
-
-      - name: Cache Xcode Swift package checkouts
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
-        with:
-          path: build/xcode-source-packages
-          key: swiftpm-e2e-${{ hashFiles('Package.swift') }}
-          restore-keys: swiftpm-e2e-
-
-      - name: Cache maestro-runner archive and compiled WDA
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
-        with:
-          path: |
-            ~/Library/Caches/clerk-maestro-runner
-            ~/.maestro-runner/cache
-          key: maestro-runner-${{ runner.os }}-${{ runner.arch }}-${{ env.MAESTRO_RUNNER_VERSION }}
-
-      - name: Install maestro-runner
-        run: |
-          set -euo pipefail
-
-          case "$(uname -m)" in
-            arm64)
-              release_arch="arm64"
-              expected_sha="$MAESTRO_RUNNER_DARWIN_ARM64_SHA256"
-              ;;
-            x86_64)
-              release_arch="amd64"
-              expected_sha="$MAESTRO_RUNNER_DARWIN_AMD64_SHA256"
-              ;;
-            *)
-              echo "::error::Unsupported maestro-runner architecture: $(uname -m)"
-              exit 1
-              ;;
-          esac
-
-          archive_name="maestro-runner-${MAESTRO_RUNNER_VERSION}-darwin-${release_arch}.tar.gz"
-          archive_cache_dir="$HOME/Library/Caches/clerk-maestro-runner"
-          archive_path="$archive_cache_dir/$archive_name"
-          download_url="https://github.com/devicelab-dev/maestro-runner/releases/download/v${MAESTRO_RUNNER_VERSION}/${archive_name}"
-          mkdir -p "$archive_cache_dir"
-
-          archive_is_valid() {
-            [ -f "$archive_path" ] || return 1
-            actual_sha="$(shasum -a 256 "$archive_path" | awk '{print $1}')"
-            [ "$actual_sha" = "$expected_sha" ]
-          }
-
-          if archive_is_valid; then
-            echo "Using cached, verified maestro-runner archive"
-          else
-            rm -f "$archive_path"
-            downloaded=0
-            for attempt in 1 2 3; do
-              download_path="$archive_path.download"
-              rm -f "$download_path"
-              if curl -fsSL --retry 3 --retry-delay 5 -o "$download_path" "$download_url"; then
-                actual_sha="$(shasum -a 256 "$download_path" | awk '{print $1}')"
-                if [ "$actual_sha" = "$expected_sha" ]; then
-                  mv "$download_path" "$archive_path"
-                  downloaded=1
-                  break
-                fi
-                echo "::warning::maestro-runner checksum mismatch on attempt $attempt"
-              fi
-              echo "maestro-runner download attempt $attempt failed; retrying"
-              sleep 5
-            done
-            if [ "$downloaded" != "1" ]; then
-              echo "::error::maestro-runner download or checksum verification failed after 3 attempts"
-              exit 1
-            fi
-          fi
-
-          extract_dir="$(mktemp -d "$RUNNER_TEMP/maestro-runner.XXXXXX")"
-          trap 'rm -rf "$extract_dir"' EXIT
-          tar -xzf "$archive_path" -C "$extract_dir"
-          [ -x "$extract_dir/maestro-runner/bin/maestro-runner" ] || {
-            echo "::error::Verified maestro-runner archive has an unexpected layout"
-            exit 1
-          }
-
-          mkdir -p "$HOME/.maestro-runner"
-          cp -R "$extract_dir/maestro-runner/." "$HOME/.maestro-runner/"
-          chmod +x "$HOME/.maestro-runner/bin/maestro-runner"
-          echo "$HOME/.maestro-runner/bin" >> "$GITHUB_PATH"
-          "$HOME/.maestro-runner/bin/maestro-runner" --version
-
-      - name: Setup E2E test keys
-        env:
-          CLERK_TEST_KEYS_JSON: ${{ secrets.CLERK_TEST_KEYS_JSON }}
-        run: |
-          set +x
-          if [ -z "$CLERK_TEST_KEYS_JSON" ]; then
-            echo "❌ Error: CLERK_TEST_KEYS_JSON secret is not set"
-            echo "   Please configure CLERK_TEST_KEYS_JSON secret in repository settings"
-            exit 1
-          fi
-
-          printf '%s\n' "$CLERK_TEST_KEYS_JSON" > .keys.json
-          chmod 600 .keys.json
-          echo "✅ Created .keys.json from CLERK_TEST_KEYS_JSON secret"
-
-      - name: Run required E2EHost Maestro test
-        id: run_e2e
-        env:
-          CLERK_E2E_KEY_NAME: ${{ matrix.key_name }}
-          E2E_MAESTRO_FLOW_NAME: ${{ matrix.shard }}
-        run: |
-          set -euo pipefail
-
-          test_password="ClerkIOS2026E2E$(openssl rand -hex 16)!"
-          echo "::add-mask::$test_password"
-          printf 'TEST_PASSWORD=%s\n' "$test_password" >> "$GITHUB_ENV"
-          CLERK_TEST_PASSWORD="$test_password" make test-e2e
-
-      - name: Scrub credentials from Maestro reports
-        if: always() && steps.run_e2e.outcome == 'failure'
-        run: |
-          set -euo pipefail
-
-          report_path="$E2E_MAESTRO_REPORT_PATH"
-          [ -d "$report_path" ] || exit 0
-          if [ -z "${TEST_PASSWORD:-}" ]; then
-            echo "::warning::Skipping Maestro report scrubbing because TEST_PASSWORD is unavailable"
-            exit 0
-          fi
-          # shellcheck disable=SC2016
-          find "$report_path" -type f \
-            \( -name '*.html' -o -name '*.json' -o -name '*.log' -o -name '*.txt' -o -name '*.xml' -o -name '*.yaml' \) \
-            -exec perl -pi -e 's/\Q$ENV{TEST_PASSWORD}\E/[REDACTED]/g' {} +
-
-      - name: Upload Maestro failure reports
-        if: always() && steps.run_e2e.outcome == 'failure'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: E2EHost-maestro-${{ matrix.shard }}-artifacts
-          path: ${{ env.E2E_MAESTRO_REPORT_PATH }}
-          retention-days: 7
-          if-no-files-found: ignore
-
-      - name: Cleanup E2E test keys
-        if: always()
-        run: |
-          rm -f .keys.json
-          echo "✅ Cleaned up .keys.json"
+          path: ~/Library/Developer/Xcode/DerivedData
+          key: ${{ steps.build-cache.outputs.prefix }}${{ github.sha }}
 
   build:
     name: Build ${{ matrix.platform }}
-    needs: [test, test-ui]
-    runs-on: macos-26
+    if: ${{ !inputs.build_only }}
+    runs-on: ${{ inputs.macos_runner }}
     timeout-minutes: 45
     strategy:
       matrix:
-        platform: [iOS, macOS, macCatalyst, watchOS, tvOS, visionOS]
+        platform: ${{ fromJSON(inputs.build_platforms) }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
         with:
           repository: ${{ inputs.checkout_repository || github.repository }}
           ref: ${{ inputs.checkout_ref || github.sha }}
@@ -454,17 +362,88 @@ jobs:
             visionOS) destination="generic/platform=visionOS Simulator" ;;
             *) echo "❌ Unknown platform: ${{ matrix.platform }}"; exit 1 ;;
           esac
-          xcodebuild build -workspace Clerk.xcworkspace -scheme ClerkKit -destination "$destination"
+          for scheme in ClerkKit ClerkKitUI; do
+            xcodebuild build -workspace Clerk.xcworkspace -scheme "$scheme" -destination "$destination"
+          done
+          # Xcode builds a Swift package without APPLICATION_EXTENSION_API_ONLY even when an app
+          # extension links it, so only this build catches ClerkKit code that extensions can't use.
+          echo "Building ClerkKit for ${{ matrix.platform }} with only the APIs app extensions can use..."
+          xcodebuild build -workspace Clerk.xcworkspace -scheme ClerkKit -destination "$destination" APPLICATION_EXTENSION_API_ONLY=YES
+
+  e2e-runner-tests:
+    name: E2E runner tests
+    if: ${{ !inputs.build_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      WATCHED: >-
+        e2e-tests
+        .github/scripts
+        .github/workflows
+        Examples/Quickstart/Quickstart.xcodeproj/project.pbxproj
+    defaults:
+      run:
+        working-directory: e2e-tests
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: ${{ inputs.checkout_repository || github.repository }}
+          ref: ${{ inputs.checkout_ref || github.sha }}
+          fetch-depth: ${{ inputs.e2e_runner_tests_base == '' && 1 || 0 }}
+          persist-credentials: false
+
+      - name: Check whether a file the tests read changed
+        id: changed
+        working-directory: .
+        env:
+          BASE: ${{ inputs.e2e_runner_tests_base }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$BASE" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git fetch --no-tags --quiet "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$BASE"
+          if git diff --quiet "$(git merge-base FETCH_HEAD HEAD)" HEAD -- $WATCHED; then
+            echo "::notice::No file the E2E runner tests read changed since $BASE, so they are skipped."
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Node
+        if: steps.changed.outputs.run == 'true'
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        if: steps.changed.outputs.run == 'true'
+        run: npm ci
+
+      - name: Run unit tests
+        if: steps.changed.outputs.run == 'true'
+        run: npm test
+
+      - name: Typecheck
+        if: steps.changed.outputs.run == 'true'
+        run: npm run typecheck
+
+      - name: Run the tests of the scripts in .github/scripts
+        if: steps.changed.outputs.run == 'true'
+        run: node --test ../.github/scripts/*.test.mjs
 
   report-manual-ci-check-runs:
-    name: Report manual CI check runs
+    name: Report per-job check runs
     needs:
       - prepare-manual-ci-check-runs
       - format-and-lint
       - test
       - test-ui
-      - test-e2e
       - build
+      - e2e-runner-tests
     if: always() && inputs.report_check_runs && inputs.check_run_sha != ''
     runs-on: ubuntu-latest
     permissions:
@@ -474,10 +453,9 @@ jobs:
       - name: Report final check runs
         env:
           GH_TOKEN: ${{ github.token }}
-          CHECK_RUN_NAME_PREFIX: ${{ inputs.check_run_name_prefix }}
           CHECK_RUNS_JSON: ${{ needs.prepare-manual-ci-check-runs.outputs.check_runs_json }}
           CHECK_RUN_TARGET_URL: ${{ inputs.check_run_target_url }}
-          RUN_INTEGRATION_TESTS: ${{ inputs.run_integration_tests }}
+          BUILD_PLATFORMS: ${{ inputs.build_platforms }}
         run: |
           set -euo pipefail
 
@@ -489,9 +467,9 @@ jobs:
           jobs_json="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100")"
 
           job_result() {
-            local job_suffix="$1"
-            jq -r --arg job_suffix "$job_suffix" '
-              [.jobs[] | select(.name | endswith($job_suffix)) | .conclusion] | last // "skipped"
+            local job_name="$1"
+            jq -r --arg job_name "$job_name" '
+              [.jobs[] | select(.name == $job_name or (.name | endswith(" / " + $job_name))) | .conclusion] | last // "skipped"
             ' <<< "$jobs_json"
           }
 
@@ -516,19 +494,19 @@ jobs:
             case "$result" in
               success)
                 conclusion="success"
-                summary="Manual CI completed successfully."
+                summary="The job succeeded."
                 ;;
               cancelled)
                 conclusion="cancelled"
-                summary="Manual CI was cancelled."
+                summary="The job was cancelled."
                 ;;
               skipped)
                 conclusion="skipped"
-                summary="Manual CI did not run because a dependency did not complete."
+                summary="The job did not run because a dependency did not complete."
                 ;;
               *)
                 conclusion="failure"
-                summary="Manual CI failed."
+                summary="The job failed."
                 ;;
             esac
 
@@ -541,20 +519,11 @@ jobs:
               -f "output[summary]=$summary"
           }
 
-          update_check_run "$CHECK_RUN_NAME_PREFIX / Check formatting and linting" "$(job_result "Check formatting and linting")"
-          update_check_run "$CHECK_RUN_NAME_PREFIX / Run ClerkKit tests on macOS" "$(job_result "Run ClerkKit tests on macOS")"
-          update_check_run "$CHECK_RUN_NAME_PREFIX / Run ClerkKitUI tests on iOS" "$(job_result "Run ClerkKitUI tests on iOS")"
+          update_check_run "Lint" "$(job_result "Lint")"
+          update_check_run "ClerkKit tests (macOS)" "$(job_result "ClerkKit tests (macOS)")"
+          update_check_run "ClerkKitUI tests (iOS)" "$(job_result "ClerkKitUI tests (iOS)")"
+          update_check_run "E2E runner tests" "$(job_result "E2E runner tests")"
 
-          update_check_run "$CHECK_RUN_NAME_PREFIX / Build iOS" "$(job_result "Build iOS")"
-          update_check_run "$CHECK_RUN_NAME_PREFIX / Build macOS" "$(job_result "Build macOS")"
-          update_check_run "$CHECK_RUN_NAME_PREFIX / Build macCatalyst" "$(job_result "Build macCatalyst")"
-          update_check_run "$CHECK_RUN_NAME_PREFIX / Build watchOS" "$(job_result "Build watchOS")"
-          update_check_run "$CHECK_RUN_NAME_PREFIX / Build tvOS" "$(job_result "Build tvOS")"
-          update_check_run "$CHECK_RUN_NAME_PREFIX / Build visionOS" "$(job_result "Build visionOS")"
-
-          if [ "$RUN_INTEGRATION_TESTS" = "true" ]; then
-            update_check_run "$CHECK_RUN_NAME_PREFIX / Run required E2EHost Maestro tests on iOS (auth-email)" "$(job_result "Run required E2EHost Maestro tests on iOS (auth-email)")"
-            update_check_run "$CHECK_RUN_NAME_PREFIX / Run required E2EHost Maestro tests on iOS (auth-phone)" "$(job_result "Run required E2EHost Maestro tests on iOS (auth-phone)")"
-            update_check_run "$CHECK_RUN_NAME_PREFIX / Run required E2EHost Maestro tests on iOS (user-profile)" "$(job_result "Run required E2EHost Maestro tests on iOS (user-profile)")"
-            update_check_run "$CHECK_RUN_NAME_PREFIX / Run required E2EHost Maestro tests on iOS (session-task-setup-mfa)" "$(job_result "Run required E2EHost Maestro tests on iOS (session-task-setup-mfa)")"
-          fi
+          while IFS= read -r platform; do
+            update_check_run "Build $platform" "$(job_result "Build $platform")"
+          done < <(jq -r '.[]' <<< "$BUILD_PLATFORMS")

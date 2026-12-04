@@ -14,9 +14,12 @@ struct CancelToolbarItem: ToolbarContent {
   var body: some ToolbarContent {
     ToolbarItem(placement: .cancellationAction) {
       Button(action: action) {
-        Text("Cancel", bundle: .module)
+        VerticalToolbarLabel(Text("Cancel", bundle: .module), systemImage: "xmark")
       }
       .foregroundStyle(theme.colors.primary)
+      // As an X in the vertical bar, Cancel sits beside the system back and close
+      // buttons, which use the label color.
+      .tintInVerticalToolbar(.primary)
     }
   }
 }

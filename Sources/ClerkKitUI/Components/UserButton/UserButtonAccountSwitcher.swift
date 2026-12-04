@@ -14,7 +14,7 @@ struct UserButtonAccountSwitcher: View {
   @Environment(UserProfileSheetNavigation.self) private var navigation
   @Environment(\.dismiss) private var dismiss
 
-  @Binding private var contentHeight: CGFloat
+  @State private var navigationInset: CGFloat?
   @State private var error: Error?
 
   private var sessions: [Session] {
@@ -46,23 +46,10 @@ struct UserButtonAccountSwitcher: View {
     do {
       try await clerk.auth.signOut()
     } catch {
-      self.error = error
       ClerkLogger.error("Failed to sign out of all accounts", error: error)
+      guard clerk.session != nil else { return }
+      self.error = error
     }
-  }
-
-  #if os(iOS)
-  private var extraContentHeight: CGFloat {
-    if #available(iOS 26.0, *) {
-      0
-    } else {
-      7
-    }
-  }
-  #endif
-
-  init(contentHeight: Binding<CGFloat> = .constant(0)) {
-    _contentHeight = contentHeight
   }
 
   var body: some View {
@@ -94,9 +81,7 @@ struct UserButtonAccountSwitcher: View {
                   .overlayProgressView(isActive: isRunning)
                 }
                 .overlay(alignment: .bottom) {
-                  Rectangle()
-                    .frame(height: 1)
-                    .foregroundStyle(theme.colors.border)
+                  SeparatorLine()
                 }
                 .accessibilityIdentifier(ClerkAccessibilityIdentifiers.AccountSwitcher.sessionButton(userID: user.id))
                 .buttonStyle(.pressedBackground)
@@ -112,9 +97,7 @@ struct UserButtonAccountSwitcher: View {
               UserProfileRowView(icon: "icon-plus", text: "Add account")
             }
             .overlay(alignment: .bottom) {
-              Rectangle()
-                .frame(height: 1)
-                .foregroundStyle(theme.colors.border)
+              SeparatorLine()
             }
             .accessibilityIdentifier(ClerkAccessibilityIdentifiers.AccountSwitcher.addAccountButton)
             .buttonStyle(.pressedBackground)
@@ -127,26 +110,18 @@ struct UserButtonAccountSwitcher: View {
                 .overlayProgressView(isActive: isRunning)
             }
             .overlay(alignment: .bottom) {
-              Rectangle()
-                .frame(height: 1)
-                .foregroundStyle(theme.colors.border)
+              SeparatorLine()
             }
             .accessibilityIdentifier(ClerkAccessibilityIdentifiers.AccountSwitcher.signOutAllButton)
             .buttonStyle(.pressedBackground)
             .simultaneousGesture(TapGesture())
           }
-          #if os(iOS)
-          .onGeometryChange(
-            for: CGFloat.self,
-            of: { proxy in
-              proxy.size.height
-            },
-            action: { newValue in
-              contentHeight = newValue + UITabBarController().tabBar.frame.size.height + extraContentHeight
-            }
-          )
-          #endif
+          .contentSizedSheet(additionalHeight: navigationInset)
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .onGeometryChange(for: CGFloat.self) { geometry in
+          geometry.safeAreaInsets.top
+        } action: { navigationInset = $0 }
       }
       .animation(.default, value: sessions)
       .clerkErrorPresenting($error)
@@ -156,16 +131,8 @@ struct UserButtonAccountSwitcher: View {
       .preGlassSolidNavBar()
       .preGlassDetentSheetBackground()
       .toolbar {
-        ToolbarItem(placement: doneToolbarPlacement) {
-          Button {
-            dismiss()
-          } label: {
-            Text("Done", bundle: .module)
-              .font(theme.fonts.body)
-              .fontWeight(.semibold)
-              .foregroundStyle(theme.colors.primary)
-          }
-          .accessibilityIdentifier(ClerkAccessibilityIdentifiers.AccountSwitcher.doneButton)
+        DoneToolbarItem(accessibilityIdentifier: ClerkAccessibilityIdentifiers.AccountSwitcher.doneButton) {
+          dismiss()
         }
 
         ToolbarItem(placement: .principal) {
@@ -177,16 +144,6 @@ struct UserButtonAccountSwitcher: View {
     }
     #if os(macOS)
     .frame(minWidth: 420, maxWidth: 520)
-    #endif
-  }
-}
-
-extension UserButtonAccountSwitcher {
-  private var doneToolbarPlacement: ToolbarItemPlacement {
-    #if os(iOS)
-    .topBarTrailing
-    #elseif os(macOS)
-    .confirmationAction
     #endif
   }
 }

@@ -96,7 +96,7 @@ struct SecondaryButtonStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .font(font)
-      .underline(isLinkStyle && theme.design.linkUnderline)
+      .underline(ifActive: isLinkStyle && theme.design.linkUnderline)
       .foregroundStyle(foregroundStyle(configuration: configuration))
       .padding(8)
       .frame(minHeight: height)

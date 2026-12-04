@@ -127,20 +127,7 @@ public struct OrganizationProfileView<Route: Hashable, Destination: View>: View 
   }
 
   private var actionRows: [OrganizationProfileRow] {
-    var rows: [OrganizationProfileRow] = []
-
-    if organizationMembership != nil {
-      rows.append(.leaveOrganization)
-    }
-
-    if clerk.environment?.organizationSettings.actions.adminDelete == true,
-       organization?.adminDeleteEnabled == true,
-       organizationMembership?.canDeleteOrganization == true
-    {
-      rows.append(.deleteOrganization)
-    }
-
-    return rows
+    OrganizationProfileRow.actionRows(organization: organization, membership: organizationMembership)
   }
 
   init(
@@ -215,21 +202,13 @@ public struct OrganizationProfileView<Route: Hashable, Destination: View>: View 
         .onFirstAppear {
           initialPathCount = navigationPath?.wrappedValue.count ?? 0
         }
-        .sheet(isPresented: $updateProfileIsPresented) {
+        .clerkSheet(isPresented: $updateProfileIsPresented) {
           OrganizationProfileUpdateProfileView(organization: organization)
-            .environment(clerk)
         }
-        .sheet(item: $presentedConfirmation) { confirmation in
+        .clerkSheet(item: $presentedConfirmation) { confirmation in
           OrganizationProfileActionConfirmationView(
             action: confirmation,
             organization: organization
-          )
-          .environment(clerk)
-          .environment(
-            OrganizationProfileBuiltInRouter(
-              push: navigateToBuiltIn,
-              dismissAction: dismissAction
-            )
           )
         }
         .task {
@@ -388,9 +367,7 @@ extension OrganizationProfileView {
       }
       .background(theme.colors.background)
       .overlay(alignment: .top) {
-        Rectangle()
-          .frame(height: 1)
-          .foregroundStyle(theme.colors.border)
+        SeparatorLine()
       }
     }
   }
@@ -426,9 +403,7 @@ extension OrganizationProfileView {
         .overlayProgressView(isActive: isRunning)
     }
     .overlay(alignment: .bottom) {
-      Rectangle()
-        .frame(height: 1)
-        .foregroundStyle(theme.colors.border)
+      SeparatorLine()
     }
     .buttonStyle(.pressedBackground)
     .simultaneousGesture(TapGesture())
@@ -520,7 +495,7 @@ extension OrganizationProfileView {
       navigationPath.wrappedValue.removeLast(entriesToRemove)
     } else {
       internalPath = NavigationPath()
-      if action == .exitOrganizationProfile {
+      if action == .exitOrganizationProfile, isDismissible {
         dismiss()
       }
     }
@@ -546,6 +521,26 @@ extension OrganizationProfileView {
           ClerkLogger.error("No destination registered for custom organization route \(route). Use .organizationProfileDestination to provide one.")
         }
     }
+  }
+}
+
+extension OrganizationProfileRow {
+  /// The built-in rows for the actions section.
+  ///
+  /// Delete follows the organization's own setting, which is what the server checks. The instance's
+  /// `actions.adminDelete` only sets the default for organizations created later.
+  static func actionRows(organization: Organization?, membership: OrganizationMembership?) -> [OrganizationProfileRow] {
+    var rows: [OrganizationProfileRow] = []
+
+    if membership != nil {
+      rows.append(.leaveOrganization)
+    }
+
+    if organization?.adminDeleteEnabled == true, membership?.canDeleteOrganization == true {
+      rows.append(.deleteOrganization)
+    }
+
+    return rows
   }
 }
 

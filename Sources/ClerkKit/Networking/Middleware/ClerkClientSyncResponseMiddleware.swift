@@ -15,12 +15,12 @@ struct ClerkClientSyncResponseMiddleware: ClerkResponseMiddleware {
   func validate(_ response: HTTPURLResponse, data: Data, for request: URLRequest) async throws {
     try Task.checkCancellation()
     let metadata = ClientSyncResponseMetadata(response: response, request: request)
-    let update = Self.classifyClientUpdate(
+    let classifiedUpdate = Self.classifyClientUpdate(
       from: data,
       isCanonicalClientRequest: metadata.checkpoint.isCanonicalClientRequest,
       deviceTokenUpdate: metadata.deviceTokenUpdate
     )
-    guard request.shouldAutomaticallySyncClerkClient || update == .explicitClear else {
+    guard let update = Self.update(classifiedUpdate, under: request.clerkClientSyncPolicy) else {
       return
     }
     let completedAuthFlow = ClerkAuthResponseDecoder.decodeCompletedAuthFlow(from: data)
@@ -29,9 +29,19 @@ struct ClerkClientSyncResponseMiddleware: ClerkResponseMiddleware {
       completedAuthFlow: completedAuthFlow
     )
 
-    let clerk = try await runtimeScope.requireCurrentClerk()
-    try Task.checkCancellation()
-    try await clerk.identityController.applyNetworkResponse(context)
+    try await runtimeScope.withCurrentClerk { clerk in
+      try Task.checkCancellation()
+      try await clerk.identityController.applyNetworkResponse(context)
+    }
+  }
+
+  static func update(_ update: ClientResponseUpdate, under policy: ClientSyncPolicy) -> ClientResponseUpdate? {
+    switch policy {
+    case .apply, .requestAndApply:
+      update
+    case .deferToCaller:
+      update == .explicitClear ? update : nil
+    }
   }
 
   static func classifyClientUpdate(
@@ -128,7 +138,6 @@ struct ClientSyncResponseContext {
   let update: ClientResponseUpdate
   let deviceTokenUpdate: ClerkDeviceTokenResponseUpdate
   let requestDeviceToken: String?
-  let baseGeneration: UInt64?
   let serverDate: Date?
   let isCanonicalClientRequest: Bool
   let clientResponseGeneration: ClientResponseGeneration?
@@ -140,7 +149,6 @@ struct ClientSyncResponseContext {
     update: ClientResponseUpdate,
     deviceTokenUpdate: ClerkDeviceTokenResponseUpdate,
     requestDeviceToken: String?,
-    baseGeneration: UInt64?,
     serverDate: Date?,
     isCanonicalClientRequest: Bool,
     clientResponseGeneration: ClientResponseGeneration?,
@@ -151,7 +159,6 @@ struct ClientSyncResponseContext {
     self.update = update
     self.deviceTokenUpdate = deviceTokenUpdate
     self.requestDeviceToken = requestDeviceToken
-    self.baseGeneration = baseGeneration
     self.serverDate = serverDate
     self.isCanonicalClientRequest = isCanonicalClientRequest
     self.clientResponseGeneration = clientResponseGeneration
@@ -231,6 +238,17 @@ struct ClientSyncResponseMetadata {
     serverDate = response.serverDate
   }
 
+  /// The context for a deferred-sync response, where an explicit device token clear outranks the returned client.
+  func context(client: Client?) -> ClientSyncResponseContext {
+    let update: ClientResponseUpdate =
+      if deviceTokenUpdate == .clear {
+        .explicitClear
+      } else {
+        client.map(ClientResponseUpdate.client) ?? .absent
+      }
+    return context(update: update)
+  }
+
   func context(
     update: ClientResponseUpdate,
     completedAuthFlow: TransferFlowResult? = nil
@@ -239,7 +257,6 @@ struct ClientSyncResponseMetadata {
       update: update,
       deviceTokenUpdate: deviceTokenUpdate,
       requestDeviceToken: checkpoint.requestDeviceToken,
-      baseGeneration: checkpoint.sharedSessionBaseGeneration,
       serverDate: serverDate,
       isCanonicalClientRequest: checkpoint.isCanonicalClientRequest,
       clientResponseGeneration: checkpoint.clientResponseGeneration,

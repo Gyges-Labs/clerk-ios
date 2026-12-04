@@ -28,23 +28,24 @@ struct AuthStartView: View {
   @State private var automaticPasskeySignInTaskGeneration = 0
   @State private var automaticPasskeySignInRestartID = 0
   @State private var automaticPasskeySignInHasStarted = false
+  @State private var automaticPasskeyModalIsAvailable = true
   @State private var biometricCredentialAvailability: BiometricCredentialAvailability?
   @State private var biometryDisplayName: BiometryDisplayName?
 
   // MARK: - Configuration
 
   var emailIsEnabled: Bool {
-    clerk.environment?.enabledFirstFactorAttributes
+    clerk.environment?.firstFactorAttributes(for: authState.mode)
       .contains("email_address") ?? false
   }
 
   var usernameIsEnabled: Bool {
-    clerk.environment?.enabledFirstFactorAttributes
+    clerk.environment?.firstFactorAttributes(for: authState.mode)
       .contains("username") ?? false
   }
 
   var phoneNumberIsEnabled: Bool {
-    clerk.environment?.enabledFirstFactorAttributes
+    clerk.environment?.firstFactorAttributes(for: authState.mode)
       .contains("phone_number") ?? false
   }
 
@@ -69,7 +70,7 @@ struct AuthStartView: View {
   }
 
   var activeIdentifier: String {
-    phoneNumberInputIsActive ? authState.authStartPhoneNumber : authState.authStartIdentifier
+    phoneNumberInputIsActive ? authState.authStartPhoneNumber : authState.trimmedAuthStartIdentifier
   }
 
   var shouldStartOnPhoneNumber: Bool {
@@ -79,7 +80,7 @@ struct AuthStartView: View {
       return true
     }
 
-    if !authState.authStartPhoneNumber.isEmpty, authState.authStartIdentifier.isEmpty {
+    if !authState.authStartPhoneNumber.isEmpty, authState.trimmedAuthStartIdentifier.isEmpty {
       return true
     }
 
@@ -136,7 +137,7 @@ struct AuthStartView: View {
 
   func passkeyAutoFillFallbackIsEnabled(environment: Clerk.Environment?) -> Bool {
     #if os(iOS) && !targetEnvironment(macCatalyst)
-    let enabledAttributes = environment?.enabledFirstFactorAttributes ?? []
+    let enabledAttributes = environment?.firstFactorAttributes(for: authState.mode) ?? []
     return passkeySignInIsAvailable(environment: environment) &&
       !phoneNumberInputIsActive &&
       (enabledAttributes.contains("email_address") || enabledAttributes.contains("username"))
@@ -287,7 +288,7 @@ struct AuthStartView: View {
     #if os(iOS) && !targetEnvironment(macCatalyst)
     .task(id: passkeySignInTaskID) {
       guard let passkeySignInTaskID else { return }
-      let includeAutomaticModal = !automaticPasskeySignInHasStarted
+      let includeAutomaticModal = automaticPasskeyModalIsAvailable
       automaticPasskeySignInTaskGeneration += 1
       let taskGeneration = automaticPasskeySignInTaskGeneration
       let task = Task {
@@ -359,7 +360,7 @@ extension AuthStartView {
   private var biometricCredentialAvailabilityRefreshState: AuthStartBiometricCredentialRefreshState {
     .state(
       biometricCredentialFeatureIsEnabled: biometricCredentialFeatureIsEnabled,
-      activeSessionID: clerk.session?.status == .active ? clerk.session?.id : nil,
+      activeSessionID: clerk.activeSession?.id,
       clientID: clerk.client?.id
     )
   }
@@ -537,6 +538,7 @@ extension AuthStartView {
   }
 
   private func cancelAutomaticPasskeySignIn() {
+    automaticPasskeyModalIsAvailable = false
     automaticPasskeySignInTaskGeneration += 1
     automaticPasskeySignInTask?.cancel()
     automaticPasskeySignInTask = nil
@@ -561,7 +563,7 @@ extension AuthStartView {
 
       let signIn = try await clerk.auth.signIn(activeIdentifier)
 
-      if signIn.startingFirstFactor?.strategy == .enterpriseSSO {
+      if Self.startsEnterpriseSSO(signIn) {
         let result = try await signIn.authenticateWithEnterpriseSSO(
           transferable: authState.transferable,
           unsafeMetadata: authState.unsafeMetadata
@@ -573,7 +575,11 @@ extension AuthStartView {
       navigation.setToStepForStatus(signIn: signIn)
       return signInStatusStaysOnStart(signIn.status)
     } catch {
-      if withSignUp, let clerkApiError = error as? ClerkAPIError, ["form_identifier_not_found", "invitation_account_not_exists"].contains(clerkApiError.code) {
+      if Task.isCancelled || error.isCancellationError {
+        return false
+      } else if error.isUserCancelledError {
+        return true
+      } else if withSignUp, let clerkApiError = error as? ClerkAPIError, ["form_identifier_not_found", "invitation_account_not_exists"].contains(clerkApiError.code) {
         return await signUp()
       } else {
         fieldError = error
@@ -652,8 +658,9 @@ extension AuthStartView {
     let checkpoint = authState.environmentRefreshCheckpoint(for: clerk)
     guard let environment = try? await clerk.ensureEnvironmentRefreshed(after: checkpoint) else { return }
     guard !Task.isCancelled, navigation.path.isEmpty else { return }
+    automaticPasskeySignInHasStarted = true
     if includeAutomaticModal {
-      automaticPasskeySignInHasStarted = true
+      automaticPasskeyModalIsAvailable = false
     }
 
     let shouldPresentAutomaticModal = includeAutomaticModal && passkeyAutomaticModalIsEnabled(environment: environment)
@@ -703,14 +710,14 @@ extension AuthStartView {
         phoneNumber: authState.authStartPhoneNumber,
         unsafeMetadata: authState.unsafeMetadata
       )
-    } else if authState.authStartIdentifier.isEmailAddress {
+    } else if authState.trimmedAuthStartIdentifier.looksLikeEmailAddress {
       try await clerk.auth.signUp(
-        emailAddress: authState.authStartIdentifier,
+        emailAddress: authState.trimmedAuthStartIdentifier,
         unsafeMetadata: authState.unsafeMetadata
       )
     } else {
       try await clerk.auth.signUp(
-        username: authState.authStartIdentifier,
+        username: authState.trimmedAuthStartIdentifier,
         unsafeMetadata: authState.unsafeMetadata
       )
     }
@@ -728,16 +735,21 @@ extension AuthStartView {
   private func storeIdentifierType() {
     if phoneNumberInputIsActive {
       authState.storeLastUsedIdentifierType(.phone)
-    } else if authState.authStartIdentifier.isEmailAddress {
+    } else if authState.trimmedAuthStartIdentifier.looksLikeEmailAddress {
       authState.storeLastUsedIdentifierType(.email)
     } else {
       authState.storeLastUsedIdentifierType(.username)
     }
   }
 
+  static func startsEnterpriseSSO(_ signIn: SignIn) -> Bool {
+    if case .unknown = signIn.status { return false }
+    return signIn.startingFirstFactor?.strategy == .enterpriseSSO
+  }
+
   private func signInStatusStaysOnStart(_ status: SignIn.Status) -> Bool {
     switch status {
-    case .needsIdentifier, .unknown:
+    case .needsIdentifier:
       true
     default:
       false
@@ -746,7 +758,7 @@ extension AuthStartView {
 
   private func signUpStatusStaysOnStart(_ status: SignUp.Status) -> Bool {
     switch status {
-    case .abandoned, .unknown:
+    case .abandoned:
       true
     default:
       false

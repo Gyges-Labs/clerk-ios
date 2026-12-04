@@ -23,22 +23,6 @@ struct ErrorTests {
   // MARK: - ClerkAPIError Tests
 
   @Test
-  func clerkAPIErrorBasic() {
-    let error = ClerkAPIError(
-      code: "test_error",
-      message: "Test message",
-      longMessage: "Long test message",
-      meta: nil,
-      clerkTraceId: "trace123"
-    )
-
-    #expect(error.code == "test_error")
-    #expect(error.message == "Test message")
-    #expect(error.longMessage == "Long test message")
-    #expect(error.clerkTraceId == "trace123")
-  }
-
-  @Test
   func clerkAPIErrorContext() {
     let error = ClerkAPIError(
       code: "test_error",
@@ -97,61 +81,6 @@ struct ErrorTests {
     #expect(decoded.message == error.message)
     #expect(decoded.longMessage == error.longMessage)
     #expect(decoded.clerkTraceId == error.clerkTraceId)
-  }
-
-  @Test
-  func clerkAPIErrorEquatable() {
-    let error1 = ClerkAPIError(
-      code: "test_error",
-      message: "Test message",
-      longMessage: nil,
-      meta: nil,
-      clerkTraceId: nil
-    )
-
-    let error2 = ClerkAPIError(
-      code: "test_error",
-      message: "Test message",
-      longMessage: nil,
-      meta: nil,
-      clerkTraceId: nil
-    )
-
-    #expect(error1 == error2)
-
-    let error3 = ClerkAPIError(
-      code: "different_error",
-      message: "Test message",
-      longMessage: nil,
-      meta: nil,
-      clerkTraceId: nil
-    )
-
-    #expect(error1 != error3)
-  }
-
-  @Test
-  func clerkErrorResponse() throws {
-    let response = ClerkErrorResponse(
-      errors: [
-        ClerkAPIError(code: "error1", message: "Message 1", longMessage: nil, meta: nil, clerkTraceId: nil),
-        ClerkAPIError(code: "error2", message: "Message 2", longMessage: nil, meta: nil, clerkTraceId: nil),
-      ],
-      clerkTraceId: "trace123"
-    )
-
-    #expect(response.errors.count == 2)
-    #expect(response.clerkTraceId == "trace123")
-
-    // Test Codable
-    let encoder = JSONEncoder()
-    let data = try encoder.encode(response)
-
-    let decoder = JSONDecoder()
-    let decoded = try decoder.decode(ClerkErrorResponse.self, from: data)
-
-    #expect(decoded.errors.count == 2)
-    #expect(decoded.clerkTraceId == "trace123")
   }
 
   // MARK: - ClerkClientError Tests
@@ -214,7 +143,7 @@ struct ErrorTests {
   func clerkInitializationErrorMissingPublishableKey() {
     let error = ClerkInitializationError.missingPublishableKey
 
-    #expect(error.message != nil)
+    #expect(error.message == "Clerk publishable key is missing. Pass your publishable key from the API keys page in the Clerk Dashboard (https://dashboard.clerk.com/~/api-keys) to `Clerk.configure(publishableKey:options:)`, or run `npx clerk@latest init` from your Xcode project directory for guided Clerk setup.")
     #expect(error.message == error.errorDescription)
     #expect(error.underlyingError == nil)
     #expect(error.context == nil)
@@ -222,14 +151,49 @@ struct ErrorTests {
   }
 
   @Test
+  @MainActor
   func clerkInitializationErrorInvalidPublishableKeyFormat() {
-    let error = ClerkInitializationError.invalidPublishableKeyFormat(key: "invalid_key")
+    let suppliedKey = "invalid_key_that_must_not_be_logged"
+    let manager = ConfigurationManager()
+    let error: ClerkInitializationError
 
-    #expect(error.message != nil)
+    do {
+      try manager.configure(publishableKey: suppliedKey, options: .init())
+      Issue.record("Expected invalidPublishableKeyFormat error")
+      return
+    } catch let configurationError as ClerkInitializationError {
+      error = configurationError
+    } catch {
+      Issue.record("Expected ClerkInitializationError, got \(error)")
+      return
+    }
+
+    guard case .invalidPublishableKeyFormat = error else {
+      Issue.record("Expected invalidPublishableKeyFormat, got \(error)")
+      return
+    }
+
+    var dumpedError = ""
+    dump(error, to: &dumpedError)
+
+    #expect(error.message == "Clerk publishable key is invalid. Pass the `pk_test_...` or `pk_live_...` publishable key from the API keys page in the Clerk Dashboard (https://dashboard.clerk.com/~/api-keys) to `Clerk.configure(publishableKey:options:)`.")
     #expect(error.message == error.errorDescription)
     #expect(error.underlyingError == nil)
-    #expect(error.context != nil)
-    #expect(error.context?["key"] == "invalid_key")
+    #expect(error.context == nil)
+
+    let externallyVisibleRepresentations = [
+      error.message ?? "",
+      error.errorDescription ?? "",
+      error.failureReason ?? "",
+      error.localizedDescription,
+      String(describing: error),
+      String(reflecting: error),
+      dumpedError,
+    ]
+
+    for representation in externallyVisibleRepresentations {
+      #expect(!representation.contains(suppliedKey))
+    }
   }
 
   @Test

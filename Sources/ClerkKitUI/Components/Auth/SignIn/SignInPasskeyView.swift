@@ -74,18 +74,24 @@ struct SignInPasskeyView: View {
           .disabled(passkeyInProgress)
           .simultaneousGesture(TapGesture())
 
-          Button(action: showAlternativeMethods) {
-            Text("Use another method", bundle: .module)
-          }
-          .buttonStyle(
-            .primary(
-              config: .init(
-                emphasis: .none,
-                size: .small
+          if mode.showsUseAnotherMethod(
+            signIn: signIn,
+            currentFactor: factor,
+            socialProviders: clerk.environment?.authenticatableSocialProviders ?? []
+          ) {
+            Button(action: showAlternativeMethods) {
+              Text("Use another method", bundle: .module)
+            }
+            .buttonStyle(
+              .primary(
+                config: .init(
+                  emphasis: .none,
+                  size: .small
+                )
               )
             )
-          )
-          .simultaneousGesture(TapGesture())
+            .simultaneousGesture(TapGesture())
+          }
         }
         .padding(.bottom, 32)
 
@@ -151,14 +157,17 @@ extension SignInPasskeyView {
     defer { passkeyInProgress = false }
 
     do {
-      signIn = try await signIn.authenticateWithPasskey()
+      signIn = try await signIn.authenticateWithPasskeyWithFailureContext(
+        preferImmediatelyAvailableCredentials: false
+      )
 
       error = nil
       navigation.setToStepForStatus(signIn: signIn)
     } catch {
-      if Task.isCancelled || error.isCancellationError || error.isUserCancelledError { return }
-      self.error = error
-      ClerkLogger.error("Failed to authenticate with passkey", error: error)
+      let underlyingError = error.underlyingError
+      if Task.isCancelled || underlyingError.isCancellationError || underlyingError.isUserCancelledError { return }
+      self.error = underlyingError
+      ClerkLogger.error("Failed to authenticate with passkey", error: underlyingError)
     }
   }
 }
