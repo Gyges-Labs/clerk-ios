@@ -419,6 +419,12 @@
             "state" : "translated",
             "value" : "生物识别重新验证质询已过期。"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生物辨識重新驗證的驗證要求已過期。"
+          }
         }
       }
     },
@@ -520,6 +526,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "生物识别重新验证未返回匹配的质询。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生物辨識重新驗證未回傳相符的驗證要求。"
           }
         }
       }
@@ -623,6 +635,12 @@
             "state" : "translated",
             "value" : "此会话无法使用生物识别重新验证。"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這個工作階段無法使用生物辨識重新驗證。"
+          }
         }
       }
     },
@@ -724,6 +742,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "生物识别重新验证需要一个关联用户的活跃或待处理会话。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生物辨識重新驗證需要有使用者的使用中或等待中工作階段。"
           }
         }
       }
@@ -3373,6 +3397,12 @@
             "state" : "translated",
             "value" : "没有浏览器能够打开登录链接。"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒有瀏覽器能開啟登入連結。"
+          }
         }
       }
     },
@@ -4005,6 +4035,12 @@
             "state" : "translated",
             "value" : "创建会话转移时返回了无效响应。"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "建立工作階段轉移時回傳了無效的回應。"
+          }
         }
       }
     },
@@ -4105,6 +4141,12 @@
             "state" : "translated",
             "value" : "会话转移需要使用 http 或 https 的绝对目标 URL。"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作階段轉移需要 http 或 https 的絕對目的地網址。"
+          }
         }
       }
     },
@@ -4204,6 +4246,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "会话转移需要一个活跃会话。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作階段轉移需要使用中的工作階段。"
           }
         }
       }
@@ -4411,6 +4459,12 @@
             "state" : "translated",
             "value" : "在会话转移准备就绪之前，活跃会话已发生变化。"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在工作階段轉移準備就緒前，使用中的工作階段已變更。"
+          }
         }
       }
     },
@@ -4510,6 +4564,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在关联您的 Apple 账户之前，已登录的账户发生了变化。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在連結您的 Apple 帳號前，已登入的帳號已變更。"
           }
         }
       }
@@ -5998,6 +6058,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法通过 Apple 登录。请确保已在“设置”中登录您的 Apple 账户，然后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法使用 Apple 登入。請確認您已在「設定」中登入 Apple 帳號，然後再試一次。"
           }
         }
       }

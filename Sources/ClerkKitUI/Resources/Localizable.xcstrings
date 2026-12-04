@@ -3084,6 +3084,12 @@
             "state" : "translated",
             "value" : "检测到的公司名称 (%1$@) 和 %2$@ 已存在一个组织。请通过邀请加入。"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "偵測到的公司名稱 (%1$@) 和 %2$@ 已有對應的組織。請透過邀請加入。"
+          }
         }
       }
     },
@@ -4574,6 +4580,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法更新？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法更新？"
           }
         }
       }
@@ -10937,6 +10949,12 @@
             "state" : "translated",
             "value" : "编辑头像"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編輯個人資料相片"
+          }
         }
       }
     },
@@ -11900,6 +11918,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请输入仅包含小写字母、数字和连字符的 slug，且必须以字母或数字开头和结尾。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請使用小寫英文字母、數字與連字號輸入代稱，且開頭和結尾必須是字母或數字。"
           }
         }
       }
@@ -14338,6 +14362,12 @@
             "state" : "translated",
             "value" : "获取帮助"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取得協助"
+          }
         }
       }
     },
@@ -14753,6 +14783,12 @@
           }
         },
         "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前往 App Store"
+          }
+        },
+        "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "前往 App Store"
@@ -23479,6 +23515,12 @@
             "state" : "translated",
             "value" : "要求版本"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "必要版本"
+          }
         }
       }
     },
@@ -28484,6 +28526,12 @@
             "state" : "translated",
             "value" : "此版本的 %@ 已不再受支持。请更新后继续。"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已不再支援這個版本的 %@。請更新後繼續使用。"
+          }
         }
       }
     },
@@ -30387,6 +30435,12 @@
           }
         },
         "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要更新"
+          }
+        },
+        "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "需要更新"
@@ -32300,6 +32354,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "验证码"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "驗證碼"
           }
         }
       }
@@ -35270,6 +35330,12 @@
           }
         },
         "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "您的版本"
+          }
+        },
+        "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "您的版本"
