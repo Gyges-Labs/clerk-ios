@@ -28,7 +28,7 @@ extension ClerkTheme {
     /// Whether link-style text buttons are underlined.
     public var linkUnderline: Bool
 
-    /// The weight applied to button labels. When `nil`, labels keep the weight of their font.
+    /// The weight applied to primary button labels. When `nil`, labels keep the weight of their font.
     public var buttonFontWeight: Font.Weight?
 
     /// Creates design tokens used by ClerkKitUI views.

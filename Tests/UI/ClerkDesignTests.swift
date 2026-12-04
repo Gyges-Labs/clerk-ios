@@ -10,7 +10,7 @@ import SwiftUI
 import Testing
 
 struct ClerkDesignTests {
-  /// The new tokens must leave upstream rendering untouched, so every one of them
+  /// The new tokens must leave the existing rendering untouched, so every one of them
   /// defaults to the behavior the views had before they existed.
   @Test
   func defaultsLeaveEveryNewTokenInert() {
@@ -36,7 +36,7 @@ struct ClerkDesignTests {
     #expect(design.buttonFontWeight == nil)
   }
 
-  /// A host asking for a pill call to action must not round its text fields with it.
+  /// An app asking for a pill call to action must not round its text fields with it.
   @Test
   func buttonRadiusLeavesBorderRadiusAlone() {
     let design = ClerkTheme.Design(buttonRadius: 24)
