@@ -41,6 +41,10 @@ for module, path in catalogs.items():
     for key, entry in entries.items():
         if entry.get("shouldTranslate") is False or entry.get("extractionState") == "stale":
             continue
+        # ClerkErrorLocalization falls back to the server's message, so clerk_error_* entries
+        # carry only the languages that translate them.
+        if key.startswith("clerk_error_"):
+            continue
         translated = {
             locale
             for locale, value in entry.get("localizations", {}).items()
